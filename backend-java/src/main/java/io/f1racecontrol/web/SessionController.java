@@ -91,7 +91,7 @@ public class SessionController {
     ) {
         int clampedSpeed = Math.max(1, Math.min(speed, 20));
         long periodMs = Math.max(250L, 2000L / clampedSpeed);
-        SseEmitter emitter = new SseEmitter(120_000L);
+        SseEmitter emitter = new SseEmitter(0L);
 
         final int[] currentLap = {Math.max(1, startLap)};
         var task = replayExecutor.scheduleAtFixedRate(() -> {
@@ -105,8 +105,8 @@ public class SessionController {
                 } else {
                     currentLap[0]++;
                 }
-            } catch (IOException ex) {
-                emitter.completeWithError(ex);
+            } catch (IOException | IllegalStateException ex) {
+                emitter.complete();
             } catch (Exception ex) {
                 emitter.complete();
             }

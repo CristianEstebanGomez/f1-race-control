@@ -5,7 +5,10 @@ import { firstValueFrom } from 'rxjs';
 import {
   DemoTokenResponse,
   DriverInfo,
+  PlannedStintInput,
   RaceControlEvent,
+  RaceEngineerInput,
+  RaceEngineerResponse,
   SavedStrategyView,
   SessionSummary,
   SessionSyncResponse,
@@ -43,6 +46,15 @@ export class F1ApiService {
   private readonly apollo = inject(Apollo);
 
   readonly demoToken = signal<string | null>(null);
+  readonly openRouterKey = signal<string>('');
+  readonly openRouterModel = signal<string>('google/gemma-3-27b-it:free');
+
+  setOpenRouterConfig(key: string, model: string): void {
+    this.openRouterKey.set(key.trim());
+    if (model.trim()) {
+      this.openRouterModel.set(model.trim());
+    }
+  }
   readonly demoUsername = signal<string | null>(null);
 
   private authHeaders(): HttpHeaders {
@@ -172,5 +184,20 @@ export class F1ApiService {
 
   exportCsvUrl(sessionKey: number, lap: number): string {
     return `/api/v1/export/timing.csv?sessionKey=${sessionKey}&lap=${lap}`;
+  }
+
+  async adviseRaceEngineer(input: RaceEngineerInput): Promise<RaceEngineerResponse> {
+    let headers = new HttpHeaders();
+    const key = this.openRouterKey().trim();
+    if (key) {
+      headers = headers.set('X-OpenRouter-Key', key);
+    }
+    const payload: RaceEngineerInput = {
+      ...input,
+      byok_model: input.byok_model || this.openRouterModel(),
+    };
+    return firstValueFrom(
+      this.http.post<RaceEngineerResponse>('/api/v1/ai/race-engineer', payload, { headers }),
+    );
   }
 }

@@ -2,13 +2,15 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.config import Settings, get_settings
 from app.models import (
     DriverInfo,
     RaceControlEvent,
+    RaceEngineerRequest,
+    RaceEngineerResponse,
     SessionSummary,
     SessionSyncRequest,
     SessionSyncResponse,
@@ -20,12 +22,13 @@ from app.models import (
     TrackGeometry,
     WeatherPoint,
 )
+from app.services.ai_race_engineer import AiRaceEngineerService
 from app.services.telemetry_store import TelemetryStoreService
 
 app = FastAPI(
     title="F1 Race Control Engine",
     version="0.1.0",
-    description="OpenF1 historical timing, distance-aligned 3.7Hz telemetry & pit strategy engine",
+    description="OpenF1 historical timing, distance-aligned 3.7Hz telemetry, pit strategy & AI Race Engineer engine",
 )
 Instrumentator().instrument(app).expose(app, include_in_schema=False)
 
@@ -34,6 +37,11 @@ Instrumentator().instrument(app).expose(app, include_in_schema=False)
 def get_store() -> TelemetryStoreService:
     settings: Settings = get_settings()
     return TelemetryStoreService(settings)
+
+
+@lru_cache
+def get_ai_engineer() -> AiRaceEngineerService:
+    return AiRaceEngineerService(settings=get_settings(), store=get_store())
 
 
 @app.get("/health")
@@ -125,3 +133,18 @@ def ingest_session(req: SessionSyncRequest) -> SessionSyncResponse:
         return get_store().sync_live_session_metadata(req.session_key)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/ai/race-engineer", response_model=RaceEngineerResponse)
+async def ai_race_engineer(
+    req: RaceEngineerRequest,
+    request: Request,
+    x_openrouter_key: str | None = Header(default=None),
+) -> RaceEngineerResponse:
+    if x_openrouter_key and not req.byok_api_key:
+        req.byok_api_key = x_openrouter_key
+    ip = request.client.host if request.client else "local"
+    try:
+        return await get_ai_engineer().advise(req, client_ip=ip)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

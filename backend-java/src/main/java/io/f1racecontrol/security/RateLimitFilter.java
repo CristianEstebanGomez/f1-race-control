@@ -67,6 +67,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private BucketSpec classifyRequest(HttpServletRequest request, String path) {
         String method = request.getMethod();
         if (path.startsWith("/api/v1/strategy/simulate")
+                || path.startsWith("/api/v1/ai")
                 || path.startsWith("/api/v1/ingest")
                 || path.contains("/telemetry")) {
             return new BucketSpec("compute", Math.max(5, properties.rateLimit().computePerMinute()));

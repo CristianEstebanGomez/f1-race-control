@@ -3,11 +3,13 @@ package io.f1racecontrol.web;
 import io.f1racecontrol.client.F1EngineClient;
 import io.f1racecontrol.domain.SyncAuditLogEntity;
 import io.f1racecontrol.dto.ApiDtos.CreateStewardNoteRequest;
+import io.f1racecontrol.dto.ApiDtos.RaceEngineerInput;
 import io.f1racecontrol.dto.ApiDtos.SaveStrategyRequest;
 import io.f1racecontrol.dto.ApiDtos.SavedStrategyView;
 import io.f1racecontrol.dto.ApiDtos.StewardNoteView;
 import io.f1racecontrol.dto.ApiDtos.StrategySimulationInput;
 import io.f1racecontrol.dto.ApiDtos.SyncAuditView;
+import io.f1racecontrol.dto.EngineDtos.RaceEngineerResponse;
 import io.f1racecontrol.dto.EngineDtos.SessionSyncResponse;
 import io.f1racecontrol.dto.EngineDtos.StrategySimulationResponse;
 import io.f1racecontrol.repo.SyncAuditLogRepository;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,6 +49,14 @@ public class StrategyController {
     @PostMapping("/strategy/simulate")
     public StrategySimulationResponse simulate(@Valid @RequestBody StrategySimulationInput input) {
         return engineClient.simulateStrategy(input);
+    }
+
+    @PostMapping("/ai/race-engineer")
+    public RaceEngineerResponse adviseRaceEngineer(
+            @Valid @RequestBody RaceEngineerInput input,
+            @RequestHeader(value = "X-OpenRouter-Key", required = false) String openRouterKey
+    ) {
+        return engineClient.adviseRaceEngineer(input, openRouterKey);
     }
 
     @GetMapping("/strategies")

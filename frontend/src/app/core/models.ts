@@ -246,3 +246,25 @@ export interface DemoTokenResponse {
   role: string;
   expiresInSeconds: number;
 }
+
+export interface RaceEngineerInput {
+  mode: 'telemetry' | 'strategy' | 'stewards';
+  session_key: number;
+  driver_a: number;
+  driver_b: number;
+  lap_number: number;
+  question?: string;
+  stints?: PlannedStintInput[];
+  byok_model?: string;
+}
+
+export interface RaceEngineerResponse {
+  mode: string;
+  radio_call: string;
+  headline: string;
+  analysis: string;
+  key_metrics: string[];
+  action_cue: string;
+  source: string;
+  compute_ms: number;
+}

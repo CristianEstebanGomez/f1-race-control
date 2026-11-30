@@ -4,6 +4,7 @@ import io.f1racecontrol.config.AppProperties;
 import io.f1racecontrol.dto.ApiDtos.StrategySimulationInput;
 import io.f1racecontrol.dto.EngineDtos.DriverInfo;
 import io.f1racecontrol.dto.EngineDtos.RaceControlEvent;
+import io.f1racecontrol.dto.EngineDtos.RaceEngineerResponse;
 import io.f1racecontrol.dto.EngineDtos.SessionSummary;
 import io.f1racecontrol.dto.EngineDtos.SessionSyncResponse;
 import io.f1racecontrol.dto.EngineDtos.StintsResponse;
@@ -138,5 +139,17 @@ public class F1EngineClient {
                 .body(Map.of("session_key", sessionKey))
                 .retrieve()
                 .body(SessionSyncResponse.class);
+    }
+
+    @CircuitBreaker(name = "f1Engine")
+    public RaceEngineerResponse adviseRaceEngineer(Object input, String openRouterKey) {
+        var req = restClient.post()
+                .uri("/ai/race-engineer")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(input);
+        if (openRouterKey != null && !openRouterKey.isBlank()) {
+            req = req.header("X-OpenRouter-Key", openRouterKey.trim());
+        }
+        return req.retrieve().body(RaceEngineerResponse.class);
     }
 }

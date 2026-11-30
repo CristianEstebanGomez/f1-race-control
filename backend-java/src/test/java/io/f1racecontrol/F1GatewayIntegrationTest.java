@@ -2,6 +2,8 @@ package io.f1racecontrol;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,6 +15,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.f1racecontrol.client.F1EngineClient;
 import io.f1racecontrol.dto.EngineDtos.DriverInfo;
+import io.f1racecontrol.dto.EngineDtos.RaceEngineerResponse;
 import io.f1racecontrol.dto.EngineDtos.SessionSummary;
 import io.f1racecontrol.dto.EngineDtos.SimulatedLapPoint;
 import io.f1racecontrol.dto.EngineDtos.StrategySimulationResponse;
@@ -72,6 +75,18 @@ class F1GatewayIntegrationTest {
                 new StrategySimulationResponse(
                         9472, 1, 5431.42, "1:30:31.420", 2, 95.28, 5438.2, 6.78, "Laps 15-19",
                         List.of(new SimulatedLapPoint(1, "SOFT", 1, 94.3, 94.3, false))
+                )
+        );
+        when(engineClient.adviseRaceEngineer(any(), any())).thenReturn(
+                new RaceEngineerResponse(
+                        "strategy",
+                        "BOX, BOX! UNDERSHIFT WINDOW",
+                        "Two-stop SOFT-HARD-SOFT saves 6.78s vs 1-stop",
+                        "Target pit window Laps 15-19 to jump LEC before Turn 1.",
+                        List.of("Undercut +6.78s", "Window Laps 15-19"),
+                        "Prepare Soft set at 190 kPa",
+                        "heuristic-telemetry-analyzer",
+                        1.8
                 )
         );
     }
@@ -144,5 +159,28 @@ class F1GatewayIntegrationTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total_race_time_formatted").value("1:30:31.420"));
+    }
+
+    @Test
+    void aiRaceEngineerForwardsByokHeaderAndRejectsInvalidMode() throws Exception {
+        mvc.perform(post("/api/v1/ai/race-engineer")
+                        .header("X-OpenRouter-Key", "sk-or-test-123")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"mode":"strategy","session_key":9472,"driver_a":1,"driver_b":16,"lap_number":5,"question":"When should we box?"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.radio_call").value("BOX, BOX! UNDERSHIFT WINDOW"))
+                .andExpect(jsonPath("$.key_metrics[0]").value("Undercut +6.78s"));
+
+        verify(engineClient).adviseRaceEngineer(any(), eq("sk-or-test-123"));
+
+        mvc.perform(post("/api/v1/ai/race-engineer")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"mode":"hack_pitwall","session_key":9472,"driver_a":1,"driver_b":16,"lap_number":5}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
     }
 }

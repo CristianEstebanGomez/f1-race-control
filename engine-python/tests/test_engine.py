@@ -62,6 +62,47 @@ def test_strategy_simulator_stints_and_csv_sanitization() -> None:
     assert sanitize_csv_cell("VER") == "VER"
 
 
+def test_ai_race_engineer_telemetry_strategy_and_stewards() -> None:
+    telem = client.post(
+        "/ai/race-engineer",
+        json={
+            "mode": "telemetry",
+            "session_key": 9472,
+            "driver_a": 1,
+            "driver_b": 16,
+            "lap_number": 5,
+            "question": "Where is apex gain sharpest?",
+        },
+    )
+    assert telem.status_code == 200
+    t_body = telem.json()
+    assert t_body["mode"] == "telemetry"
+    assert "PIT-WALL" in t_body["radio_call"]
+    assert len(t_body["key_metrics"]) >= 3
+
+    strat = client.post(
+        "/ai/race-engineer",
+        json={
+            "mode": "strategy",
+            "session_key": 9472,
+            "driver_a": 1,
+            "stints": [{"compound": "SOFT", "laps": 16}, {"compound": "HARD", "laps": 41}],
+        },
+    )
+    assert strat.status_code == 200
+    assert "BOX" in strat.json()["radio_call"] or "EXTEND" in strat.json()["radio_call"]
+
+    stew = client.post(
+        "/ai/race-engineer",
+        json={"mode": "stewards", "session_key": 9558},
+    )
+    assert stew.status_code == 200
+    assert "RACE CONTROL" in stew.json()["radio_call"]
+
+    bad = client.post("/ai/race-engineer", json={"mode": "telemetry", "session_key": 999999})
+    assert bad.status_code == 404
+
+
 def test_ssrf_openf1_pinning_blocks_internal_hosts() -> None:
     assert validate_openf1_url("https://api.openf1.org/v1/sessions").startswith("https://")
     with pytest.raises(ValueError):

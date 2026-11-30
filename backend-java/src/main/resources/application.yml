@@ -31,7 +31,7 @@ f1:
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
     read-per-minute: ${RATE_LIMIT_READ_PER_MIN:3000}
-    compute-per-minute: ${RATE_LIMIT_COMPUTE_PER_MIN:30}
+    compute-per-minute: ${RATE_LIMIT_COMPUTE_PER_MIN:120}
     write-per-minute: ${RATE_LIMIT_WRITE_PER_MIN:45}
 
 management:

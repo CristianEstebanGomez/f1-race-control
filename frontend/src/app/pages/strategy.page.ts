@@ -11,11 +11,12 @@ import {
   StrategySimulationResponse,
 } from '../core/models';
 import { EchartPanelComponent } from '../shared/echart-panel.component';
+import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.component';
 
 @Component({
   selector: 'app-strategy-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, EchartPanelComponent],
+  imports: [CommonModule, FormsModule, EchartPanelComponent, RaceEngineerConsoleComponent],
   template: `
     <div class="space-y-4">
       <!-- Planner & PostgreSQL Presets Split -->
@@ -239,6 +240,8 @@ import { EchartPanelComponent } from '../shared/echart-panel.component';
           </div>
         </section>
       </div>
+
+      <app-race-engineer-console mode="strategy" [sessionKey]="sessionKey()" [stints]="stints()" />
 
       <!-- Historical Stint Matrix -->
       <section class="bg-white border border-[#d5d2c8] rounded-md p-4">

@@ -43,6 +43,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/**",
                                 "/api/v1/sessions/**",
                                 "/api/v1/strategy/simulate",
+                                "/api/v1/ai/**",
                                 "/api/v1/export/**",
                                 "/api/v1/ingest/**",
                                 "/graphql",

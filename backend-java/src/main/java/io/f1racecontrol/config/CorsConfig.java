@@ -18,7 +18,7 @@ public class CorsConfig {
                 : properties.corsOrigins();
         cfg.setAllowedOrigins(origins);
         cfg.setAllowedMethods(List.of("GET", "POST", "DELETE", "PATCH", "OPTIONS"));
-        cfg.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
+        cfg.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "X-OpenRouter-Key"));
         cfg.setAllowCredentials(true);
         cfg.setMaxAge(3600L);
 

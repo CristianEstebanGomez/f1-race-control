@@ -209,4 +209,15 @@ public final class EngineDtos {
             int stints,
             @JsonProperty("duration_ms") double durationMs
     ) {}
+
+    public record RaceEngineerResponse(
+            String mode,
+            @JsonProperty("radio_call") String radioCall,
+            String headline,
+            String analysis,
+            @JsonProperty("key_metrics") List<String> keyMetrics,
+            @JsonProperty("action_cue") String actionCue,
+            String source,
+            @JsonProperty("compute_ms") double computeMs
+    ) {}
 }

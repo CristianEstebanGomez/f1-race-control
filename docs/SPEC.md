@@ -30,6 +30,10 @@ Designed to run offline-safe via pre-compacted Parquet snapshots (`hybrid` mode)
    - Optional on-demand historical OpenF1 session ingestion (`POST /api/v1/ingest/session/{sessionKey}`) constrained strictly to `https://api.openf1.org/v1/` and recorded in `sync_audit_log`.
    - GraphQL vs REST vs SSE telemetry latency inspector.
 
+5. **Box, Box! AI Race Engineer (`POST /api/v1/ai/race-engineer`)**
+   - Context-aware AI strategist embedded directly inside `/telemetry`, `/strategy`, and `/stewards` views.
+   - Supports live deterministic telemetry/stint/steward synthesis (`<= 28ms` p95) plus optional OpenRouter `:free` / user-supplied BYOK (`X-OpenRouter-Key`) backed by Redis daily rate quotas.
+
 ## 3. Non-Functional Guarantees & Security
 
 - **Zero SSRF:** Python OpenF1 client validates scheme (`https`), host (`api.openf1.org`), and `/v1/` prefix before issuing outbound requests.

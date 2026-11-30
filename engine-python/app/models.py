@@ -224,3 +224,26 @@ class SessionSyncResponse(BaseModel):
     laps: int
     stints: int
     duration_ms: float
+
+
+class RaceEngineerRequest(BaseModel):
+    mode: Literal["telemetry", "strategy", "stewards"] = "telemetry"
+    session_key: int = 9472
+    driver_a: int = 1
+    driver_b: int = 16
+    lap_number: int = Field(default=5, ge=1, le=90)
+    question: str | None = Field(default=None, max_length=400)
+    stints: list[PlannedStint] | None = None
+    byok_api_key: str | None = None
+    byok_model: str | None = None
+
+
+class RaceEngineerResponse(BaseModel):
+    mode: str
+    radio_call: str
+    headline: str
+    analysis: str
+    key_metrics: list[str]
+    action_cue: str
+    source: str
+    compute_ms: float

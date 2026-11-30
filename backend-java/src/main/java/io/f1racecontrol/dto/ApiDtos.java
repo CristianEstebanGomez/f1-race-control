@@ -82,4 +82,15 @@ public final class ApiDtos {
             double durationMs,
             OffsetDateTime syncedAt
     ) {}
+
+    public record RaceEngineerInput(
+            @NotBlank @Pattern(regexp = "^(telemetry|strategy|stewards)$") String mode,
+            @Min(1000) @JsonProperty("session_key") int sessionKey,
+            @Min(1) @Max(99) @JsonProperty("driver_a") int driverA,
+            @Min(1) @Max(99) @JsonProperty("driver_b") int driverB,
+            @Min(1) @Max(90) @JsonProperty("lap_number") int lapNumber,
+            @Size(max = 400) String question,
+            @Size(max = 4) @Valid List<PlannedStintRequest> stints,
+            @Size(max = 120) @JsonProperty("byok_model") String byokModel
+    ) {}
 }

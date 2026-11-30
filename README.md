@@ -27,19 +27,21 @@ See [Functional Spec](docs/SPEC.md), [Architecture & ADRs](docs/architecture.md)
 
 ## Key Capabilities
 
-- **Pit-Wall Race Replay & Timing Tower (`/race-wall`)**: Interactive HTML5 Canvas track map built from real OpenF1 `(x, y)` coordinates with 3 views (`Live Cars`, `Speed Heatmap`, `Brake Zones`), animated lap scrubber + SSE replay (`1x / 5x / 15x`), sector highlights (`Purple` / `Green`), Pirelli tyre compound ages, and live FIA flags.
+- **Pit-Wall Race Replay & Timing Tower (`/race-wall`)**: Interactive HTML5 Canvas track map built from real OpenF1 `(x, y)` coordinates with 3 views (`Live Cars`, `Speed Heatmap`, `Brake Zones`), animated lap scrubber + hardened SSE replay (`SseEmitter(0L)` + `3600s` Nginx upstream), sector highlights (`Purple` / `Green`), Pirelli tyre compound ages, and live FIA flags.
 - **Distance-Aligned 2-Driver Telemetry (`/telemetry`)**: Synchronizes `3.7 Hz` Speed, Throttle, Brake, Gear, RPM, and computed Time Delta (`Δt s`) along exact circuit distance (`0–5412m`) + automated braking-zone comparison.
+- **Box, Box! AI Race Engineer (`POST /api/v1/ai/race-engineer`)**: Context-aware Pit-Wall Radio console integrated into Telemetry, Strategy, and Stewards views with quick prompt chips, real Polars metrics grounding, optional OpenRouter `:free` / BYOK key forwarding (`X-OpenRouter-Key`), Redis daily rate quotas, and safe clipboard export.
 - **Pit-Stop & Tire Degradation Strategy Simulator (`/strategy`)**: Historical stint timelines + fuel-corrected Pirelli degradation model computing total race time, undercut window gain, and Demo JWT PostgreSQL preset persistence.
 - **Stewards, Weather & SSRF-Pinned OpenF1 Sync (`/stewards`)**: Real FIA Race Control logs, circuit temperatures/wind curves, CSV export (`CWE-1236` hardened), and on-demand historical OpenF1 sync pinned strictly to `https://api.openf1.org/v1/`.
-- **Verified Load Benchmark**: [`docs/benchmarks/f1-telemetry-vs-graphql.md`](docs/benchmarks/f1-telemetry-vs-graphql.md) (`100.00%` pass, `p(95) = 62.10 ms`).
+- **Verified Load Benchmark**: [`docs/benchmarks/f1-telemetry-vs-graphql.md`](docs/benchmarks/f1-telemetry-vs-graphql.md) (`100.00%` pass across 690 requests, `p(95) = 93.66 ms`).
 
 ---
 
 ## Verified Screenshots
 
 - Pit-Wall Replay, Timing Tower & Speed Heatmap: [`docs/screenshots/racewall.png`](docs/screenshots/racewall.png)
-- 2-Driver Distance Telemetry Overlay: [`docs/screenshots/telemetry.png`](docs/screenshots/telemetry.png)
-- Pit Strategy Simulator & Stint Matrix: [`docs/screenshots/strategy.png`](docs/screenshots/strategy.png)
+- 2-Driver Distance Telemetry & AI Race Engineer: [`docs/screenshots/telemetry.png`](docs/screenshots/telemetry.png)
+- Pit Strategy Simulator, AI Strategist & Stint Matrix: [`docs/screenshots/strategy.png`](docs/screenshots/strategy.png)
+- Stewards, FIA Hazards Narrator & GraphQL Check: [`docs/screenshots/stewards.png`](docs/screenshots/stewards.png)
 - Mobile Responsive (`390px`): [`docs/screenshots/mobile.png`](docs/screenshots/mobile.png)
 
 ---

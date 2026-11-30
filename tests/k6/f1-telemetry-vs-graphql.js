@@ -8,6 +8,7 @@ const timingLatency = new Trend('rest_timing_replay_ms');
 const graphqlBatchLatency = new Trend('graphql_sessions_batch_ms');
 const telemetryLatency = new Trend('telemetry_alignment_ms');
 const strategySimLatency = new Trend('strategy_simulation_ms');
+const aiEngineerLatency = new Trend('ai_race_engineer_ms');
 
 export const options = {
   vus: 8,
@@ -66,6 +67,20 @@ export default function () {
     });
     strategySimLatency.add(simRes.timings.duration);
     check(simRes, { 'Strategy /simulate 200': (r) => r.status === 200 });
+
+    const aiPayload = JSON.stringify({
+      mode: 'telemetry',
+      session_key: 9472,
+      driver_a: 1,
+      driver_b: 16,
+      lap_number: 5,
+      question: 'Apex speed delta benchmark',
+    });
+    const aiRes = http.post(`${BASE}/api/v1/ai/race-engineer`, aiPayload, {
+      headers: { 'Content-Type': 'application/json' },
+    });
+    aiEngineerLatency.add(aiRes.timings.duration);
+    check(aiRes, { 'AI Race Engineer 200': (r) => r.status === 200 });
   }
 
   sleep(0.3);

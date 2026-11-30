@@ -5,11 +5,12 @@ import * as echarts from 'echarts';
 import { F1ApiService } from '../core/f1-api.service';
 import { DriverInfo, SessionSummary, TelemetryOverlayResponse } from '../core/models';
 import { EchartPanelComponent } from '../shared/echart-panel.component';
+import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.component';
 
 @Component({
   selector: 'app-telemetry-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, EchartPanelComponent],
+  imports: [CommonModule, FormsModule, EchartPanelComponent, RaceEngineerConsoleComponent],
   template: `
     <div class="space-y-4">
       <section class="bg-white border border-[#d5d2c8] rounded-md p-3 flex flex-wrap items-center justify-between gap-3">
@@ -178,6 +179,14 @@ import { EchartPanelComponent } from '../shared/echart-panel.component';
           </div>
         </section>
       }
+
+      <app-race-engineer-console
+        mode="telemetry"
+        [sessionKey]="sessionKey()"
+        [driverA]="driverA()"
+        [driverB]="driverB()"
+        [lapNumber]="lapNumber()"
+      />
     </div>
   `,
 })
