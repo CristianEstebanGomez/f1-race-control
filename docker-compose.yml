@@ -1,0 +1,156 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: f1rc-db
+    restart: unless-stopped
+    mem_limit: 512m
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-f1racecontrol}
+      POSTGRES_USER: ${POSTGRES_USER:-f1user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-f1_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - f1rc_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-f1user} -d ${POSTGRES_DB:-f1racecontrol}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    container_name: f1rc-redis
+    restart: unless-stopped
+    mem_limit: 192m
+    pids_limit: 64
+    security_opt:
+      - no-new-privileges:true
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  engine-python:
+    build:
+      context: ./engine-python
+      dockerfile: Dockerfile
+    container_name: f1rc-engine
+    init: true
+    restart: unless-stopped
+    mem_limit: 768m
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      POLARS_MAX_THREADS: "2"
+      DATA_MODE: ${DATA_MODE:-hybrid}
+      OPENF1_BASE_URL: ${OPENF1_BASE_URL:-https://api.openf1.org/v1}
+    ports:
+      - "8001:8001"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend-java:
+    build:
+      context: ./backend-java
+      dockerfile: Dockerfile
+    container_name: f1rc-backend
+    init: true
+    restart: unless-stopped
+    mem_limit: 640m
+    pids_limit: 160
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-f1racecontrol}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-f1user}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-f1_dev_password}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      F1_ENGINE_URL: http://engine-python:8001
+      F1_JWT_SECRET: ${JWT_SECRET:-f1racecontrol-dev-only-change-in-production-32bytes-minimum-secret}
+      F1_CORS_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_READ_PER_MIN: ${RATE_LIMIT_READ_PER_MIN:-3000}
+      RATE_LIMIT_COMPUTE_PER_MIN: ${RATE_LIMIT_COMPUTE_PER_MIN:-30}
+      RATE_LIMIT_WRITE_PER_MIN: ${RATE_LIMIT_WRITE_PER_MIN:-45}
+      OTEL_TRACING_ENABLED: ${OTEL_TRACING_ENABLED:-false}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://lgtm:4318}/v1/traces
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m -XX:MaxMetaspaceSize=160m"
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      engine-python:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: f1rc-frontend
+    init: true
+    restart: unless-stopped
+    mem_limit: 192m
+    pids_limit: 64
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "4200:80"
+    depends_on:
+      backend-java:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  lgtm:
+    image: grafana/otel-lgtm:0.41.2
+    container_name: f1rc-lgtm
+    profiles: ["obs"]
+    restart: unless-stopped
+    mem_limit: 768m
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "3000:3000"
+      - "4318:4318"
+
+volumes:
+  f1rc_pgdata:

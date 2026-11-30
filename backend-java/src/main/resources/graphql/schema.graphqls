@@ -1,0 +1,95 @@
+type Query {
+    sessions: [SessionSummary!]!
+    timingSnapshot(sessionKey: Int!, lap: Int!): TimingSnapshot!
+    stints(sessionKey: Int!): StintsPayload!
+    raceControl(sessionKey: Int!): [RaceControlEvent!]!
+    savedStrategies(sessionKey: Int): [SavedStrategyView!]!
+}
+
+type SessionSummary {
+    sessionKey: Int!
+    meetingKey: Int!
+    year: Int!
+    countryName: String!
+    location: String!
+    circuitShortName: String!
+    sessionName: String!
+    dateStart: String!
+    totalLaps: Int!
+    trackLengthM: Int!
+    winnerAcronym: String
+    driverCount: Int!
+    drivers: [DriverInfo!]!
+}
+
+type DriverInfo {
+    driverNumber: Int!
+    broadcastName: String!
+    fullName: String!
+    nameAcronym: String!
+    teamName: String!
+    teamColour: String!
+}
+
+type TimingRow {
+    position: Int!
+    driverNumber: Int!
+    nameAcronym: String!
+    teamName: String!
+    teamColour: String!
+    lapNumber: Int!
+    lastLapSec: Float
+    bestLapSec: Float
+    gapToLeaderSec: Float!
+    intervalSec: Float!
+    compound: String!
+    tyreAge: Int!
+    pitStops: Int!
+}
+
+type TimingSnapshot {
+    sessionKey: Int!
+    circuitShortName: String!
+    lapNumber: Int!
+    totalLaps: Int!
+    trackStatus: String!
+    statusLabel: String!
+    computeMs: Float!
+    timingRows: [TimingRow!]!
+}
+
+type StintBar {
+    driverNumber: Int!
+    nameAcronym: String!
+    teamName: String!
+    stintNumber: Int!
+    compound: String!
+    lapStart: Int!
+    lapEnd: Int!
+}
+
+type StintsPayload {
+    sessionKey: Int!
+    totalLaps: Int!
+    stints: [StintBar!]!
+}
+
+type RaceControlEvent {
+    date: String!
+    lapNumber: Int
+    category: String
+    flag: String
+    message: String!
+}
+
+type SavedStrategyView {
+    id: ID!
+    ownerUsername: String!
+    sessionKey: Int!
+    driverNumber: Int!
+    title: String!
+    stintPlanJson: String!
+    totalRaceTimeSec: Float!
+    undercutDeltaSec: Float!
+    notes: String
+}

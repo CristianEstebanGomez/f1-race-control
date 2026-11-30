@@ -1,0 +1,24 @@
+# Node / Angular
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+
+# Java / Maven
+backend-java/target/
+
+# Python / uv
+engine-python/.venv/
+engine-python/.pytest_cache/
+engine-python/.ruff_cache/
+**/.ruff_cache/
+**/__pycache__/
+*.pyc
+*.egg-info/
+
+# E2E / IDE / Env
+tests/e2e/node_modules/
+tests/e2e/playwright-report/
+tests/e2e/test-results/
+tests/e2e/artifacts-*.png
+.env
+*.log

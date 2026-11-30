@@ -1,0 +1,58 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: f1-race-control-backend
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/f1racecontrol}
+    username: ${SPRING_DATASOURCE_USERNAME:f1user}
+    password: ${SPRING_DATASOURCE_PASSWORD:f1_dev_password}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      timeout: 2s
+  graphql:
+    graphiql:
+      enabled: true
+
+f1:
+  engine-url: ${F1_ENGINE_URL:http://localhost:8001}
+  jwt-secret: ${F1_JWT_SECRET:f1racecontrol-dev-only-change-in-production-32bytes-minimum-secret}
+  cors-origins: ${F1_CORS_ORIGINS:http://localhost:4200,http://localhost}
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    read-per-minute: ${RATE_LIMIT_READ_PER_MIN:3000}
+    compute-per-minute: ${RATE_LIMIT_COMPUTE_PER_MIN:30}
+    write-per-minute: ${RATE_LIMIT_WRITE_PER_MIN:45}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  tracing:
+    enabled: ${OTEL_TRACING_ENABLED:false}
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${MANAGEMENT_OTLP_TRACING_ENDPOINT:http://localhost:4318}/v1/traces
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      f1Engine:
+        slidingWindowSize: 10
+        failureRateThreshold: 60
+        waitDurationInOpenState: 15s
+        ignoreExceptions:
+          - org.springframework.web.client.HttpClientErrorException

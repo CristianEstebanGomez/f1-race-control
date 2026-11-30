@@ -1,0 +1,62 @@
+# F1 Race Control — Telemetry Replay, Live Timing & Pit Strategy Studio
+
+> Full-stack Formula 1 engineering console powered by real **OpenF1 API v1** historical session, timing, stint, weather, FIA race control, and `3.7 Hz` car telemetry across **Angular 21 (Daylight Paddock Telemetry UI + HTML5 Canvas Circuit Engine + Apache ECharts)**, **Java 21 (Spring Boot 3.5 + SSE Live Replay + GraphQL `@BatchMapping` + PostgreSQL 16)**, and **Python 3.12 (FastAPI + Polars + NumPy + DuckDB + Redis)**.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI["Angular 21 Pit-Wall UI\nDaylight Swiss Sheet · Canvas Track · ECharts"]
+    GW["Spring Boot 3.5 Gateway (Java 21)\nREST · GraphQL @BatchMapping · SSE Stream · Demo JWT · RateLimit"]
+    PY["FastAPI Engine (Python 3.12)\nPolars · NumPy Distance Interpolation · OpenF1 Parquet · Strategy Solver"]
+    PG[("PostgreSQL 16\nSaved Strategies · Steward Notes · Sync Audit")]
+    RD[("Redis 7\nRate Limiting · Telemetry Cache")]
+
+    UI <-->|"REST / GraphQL / SSE"| GW
+    GW <-->|"HTTP + Resilience4j"| PY
+    GW <-->|"JDBC + Flyway"| PG
+    GW <--> RD
+    PY <--> RD
+```
+
+See [Functional Spec](docs/SPEC.md), [Architecture & ADRs](docs/architecture.md), [Design System](DESIGN.md), [Security Policy](SECURITY.md), and [Zero-Cost Deploy Guide](docs/deploy-free.md).
+
+---
+
+## Key Capabilities
+
+- **Pit-Wall Race Replay & Timing Tower (`/race-wall`)**: Interactive HTML5 Canvas track map built from real OpenF1 `(x, y)` coordinates with 3 views (`Live Cars`, `Speed Heatmap`, `Brake Zones`), animated lap scrubber + SSE replay (`1x / 5x / 15x`), sector highlights (`Purple` / `Green`), Pirelli tyre compound ages, and live FIA flags.
+- **Distance-Aligned 2-Driver Telemetry (`/telemetry`)**: Synchronizes `3.7 Hz` Speed, Throttle, Brake, Gear, RPM, and computed Time Delta (`Δt s`) along exact circuit distance (`0–5412m`) + automated braking-zone comparison.
+- **Pit-Stop & Tire Degradation Strategy Simulator (`/strategy`)**: Historical stint timelines + fuel-corrected Pirelli degradation model computing total race time, undercut window gain, and Demo JWT PostgreSQL preset persistence.
+- **Stewards, Weather & SSRF-Pinned OpenF1 Sync (`/stewards`)**: Real FIA Race Control logs, circuit temperatures/wind curves, CSV export (`CWE-1236` hardened), and on-demand historical OpenF1 sync pinned strictly to `https://api.openf1.org/v1/`.
+- **Verified Load Benchmark**: [`docs/benchmarks/f1-telemetry-vs-graphql.md`](docs/benchmarks/f1-telemetry-vs-graphql.md) (`100.00%` pass, `p(95) = 62.10 ms`).
+
+---
+
+## Verified Screenshots
+
+- Pit-Wall Replay, Timing Tower & Speed Heatmap: [`docs/screenshots/racewall.png`](docs/screenshots/racewall.png)
+- 2-Driver Distance Telemetry Overlay: [`docs/screenshots/telemetry.png`](docs/screenshots/telemetry.png)
+- Pit Strategy Simulator & Stint Matrix: [`docs/screenshots/strategy.png`](docs/screenshots/strategy.png)
+- Mobile Responsive (`390px`): [`docs/screenshots/mobile.png`](docs/screenshots/mobile.png)
+
+---
+
+## Quickstart
+
+```bash
+cp .env.example .env
+docker compose up --build -d
+```
+
+- **F1 Race Control UI:** `http://localhost:4200`
+- **Spring Boot Swagger UI:** `http://localhost:8080/swagger-ui.html`
+- **GraphiQL Explorer:** `http://localhost:8080/graphiql`
+- **FastAPI Docs:** `http://localhost:8001/docs`
+
+Zero-cost production overlay (`0 €/mes` Oracle Cloud ARM64 + Caddy HTTPS):
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+```

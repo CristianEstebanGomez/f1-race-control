@@ -1,0 +1,72 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.services.openf1_client import validate_openf1_url
+from app.services.telemetry_store import sanitize_csv_cell
+
+client = TestClient(app)
+
+
+def test_health_and_sessions_and_track_geometry() -> None:
+    assert client.get("/health").status_code == 200
+    sessions = client.get("/sessions").json()
+    assert len(sessions) >= 3
+    first_sk = sessions[0]["session_key"]
+
+    track = client.get(f"/sessions/{first_sk}/track")
+    assert track.status_code == 200
+    assert len(track.json()["points"]) >= 100
+
+    timing = client.get(f"/sessions/{first_sk}/timing", params={"lap": 12})
+    assert timing.status_code == 200
+    body = timing.json()
+    assert len(body["timing_rows"]) >= 15
+    assert body["timing_rows"][0]["position"] == 1
+    assert len(body["car_positions"]) >= 10
+
+
+def test_telemetry_overlay_alignment_and_braking_zones() -> None:
+    resp = client.get("/sessions/9472/telemetry", params={"driver_a": 1, "driver_b": 16, "lap": 5})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data["samples"]) >= 100
+    assert data["source"] == "local_parquet"
+    assert len(data["braking_zones"]) >= 2
+
+
+def test_strategy_simulator_stints_and_csv_sanitization() -> None:
+    sim = client.post(
+        "/strategy/simulate",
+        json={
+            "session_key": 9472,
+            "driver_number": 1,
+            "total_laps": 57,
+            "base_lap_sec": 95.2,
+            "pit_loss_sec": 22.8,
+            "fuel_burn_gain_per_lap": 0.055,
+            "stints": [
+                {"compound": "SOFT", "laps": 17},
+                {"compound": "HARD", "laps": 20},
+                {"compound": "HARD", "laps": 20},
+            ],
+        },
+    )
+    assert sim.status_code == 200
+    s_json = sim.json()
+    assert len(s_json["laps"]) == 57
+    assert s_json["pit_stops"] == 2
+
+    assert sanitize_csv_cell("=CMD('calc')") == "'=CMD('calc')"
+    assert sanitize_csv_cell("+SUM(A1)") == "'+SUM(A1)"
+    assert sanitize_csv_cell("VER") == "VER"
+
+
+def test_ssrf_openf1_pinning_blocks_internal_hosts() -> None:
+    assert validate_openf1_url("https://api.openf1.org/v1/sessions").startswith("https://")
+    with pytest.raises(ValueError):
+        validate_openf1_url("http://169.254.169.254/latest/meta-data/")
+    with pytest.raises(ValueError):
+        validate_openf1_url("https://evil.example.com/v1/sessions")
+    with pytest.raises(ValueError):
+        validate_openf1_url("https://api.openf1.org/admin")
