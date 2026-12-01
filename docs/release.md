@@ -3,7 +3,7 @@
 The CI workflow runs Python, Java, Angular, Trivy and Playwright. A successful run on `main`
 publishes three multi-platform images to GHCR, tagged with the commit SHA. When
 `DEPLOY_ENABLED` is set, the same run deploys those images to the Linux host and verifies the
-HTTPS site and one data endpoint. A failed verification restores the previous running release
+HTTPS site, one data endpoint, and the preview login gate for both. A failed verification restores the previous running release
 when one exists. Volumes stay in place, so take a database backup before a schema change.
 
 ## Host configuration

@@ -38,10 +38,23 @@ check_url() {
     curl --config - --fail --silent --show-error --retry 8 --retry-delay 3 --retry-all-errors --max-time 10 "$1"
 }
 
+check_preview_gate() {
+  local result
+  result=$(curl --silent --show-error --max-time 10 --output /dev/null \
+    --write-out '%{http_code} %{redirect_url}' "$CORS_ALLOWED_ORIGINS$1") || return 1
+  if [[ $result != "303 $CORS_ALLOWED_ORIGINS/_preview/login" ]]; then
+    printf 'Preview login redirect missing for %s\n' "$1" >&2
+    return 1
+  fi
+}
+
 check_public_url() {
+  local api_path=/api/v1/sessions
   check_url "$CORS_ALLOWED_ORIGINS/" | grep -i '<!doctype html' >/dev/null &&
-    check_url "$CORS_ALLOWED_ORIGINS/api/v1/sessions" |
-      python3 -c 'import json, sys; data = json.load(sys.stdin); sys.exit(0 if isinstance(data, (list, dict)) and data else 1)'
+    check_url "$CORS_ALLOWED_ORIGINS$api_path" |
+      python3 -c 'import json, sys; data = json.load(sys.stdin); sys.exit(0 if isinstance(data, (list, dict)) and data else 1)' &&
+    check_preview_gate / &&
+    check_preview_gate "$api_path"
 }
 
 previous=$(readlink -f "$root/current" 2>/dev/null || true)
