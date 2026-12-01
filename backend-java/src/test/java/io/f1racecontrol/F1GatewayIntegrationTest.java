@@ -86,7 +86,8 @@ class F1GatewayIntegrationTest {
                         List.of("Undercut +6.78s", "Window Laps 15-19"),
                         "Prepare Soft set at 190 kPa",
                         "heuristic-telemetry-analyzer",
-                        1.8
+                        1.8,
+                        "key_missing"
                 )
         );
     }
@@ -171,7 +172,8 @@ class F1GatewayIntegrationTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.radio_call").value("BOX, BOX! UNDERSHIFT WINDOW"))
-                .andExpect(jsonPath("$.key_metrics[0]").value("Undercut +6.78s"));
+                .andExpect(jsonPath("$.key_metrics[0]").value("Undercut +6.78s"))
+                .andExpect(jsonPath("$.fallback_reason").value("key_missing"));
 
         verify(engineClient).adviseRaceEngineer(any(), eq("sk-or-test-123"));
 

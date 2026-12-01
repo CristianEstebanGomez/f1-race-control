@@ -247,3 +247,4 @@ class RaceEngineerResponse(BaseModel):
     action_cue: str
     source: str
     compute_ms: float
+    fallback_reason: Literal["key_missing", "quota_exhausted", "key_rejected", "provider_unavailable"] | None = None

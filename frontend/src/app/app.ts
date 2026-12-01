@@ -63,7 +63,7 @@ import { F1ApiService } from './core/f1-api.service';
               <span
                 class="px-2.5 py-1 rounded text-xs font-mono-num font-semibold bg-[#ecfdf5] text-[#15803d] border border-[#bbf7d0]"
               >
-                JWT: {{ api.demoUsername() }}
+                Engineer session
               </span>
             } @else {
               <button

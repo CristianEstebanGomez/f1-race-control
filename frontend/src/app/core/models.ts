@@ -267,4 +267,5 @@ export interface RaceEngineerResponse {
   action_cue: string;
   source: string;
   compute_ms: number;
+  fallback_reason?: 'key_missing' | 'quota_exhausted' | 'key_rejected' | 'provider_unavailable' | null;
 }

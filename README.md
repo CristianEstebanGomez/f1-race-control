@@ -1,6 +1,16 @@
 # F1 Race Control — Telemetry Replay, Live Timing & Pit Strategy Studio
 
-> Full-stack Formula 1 engineering console powered by real **OpenF1 API v1** historical session, timing, stint, weather, FIA race control, and `3.7 Hz` car telemetry across **Angular 21 (Daylight Paddock Telemetry UI + HTML5 Canvas Circuit Engine + Apache ECharts)**, **Java 21 (Spring Boot 4.1 + SSE Live Replay + GraphQL `@BatchMapping` + PostgreSQL 16)**, and **Python 3.12 (FastAPI + Polars + NumPy + DuckDB + Redis)**.
+Replay a Formula 1 session, compare two drivers on the same lap and simulate a pit strategy.
+
+## What to try
+
+Start a race replay, select a driver in the timing tower, then open Telemetry to compare braking points. Session data comes from historical OpenF1 recordings.
+
+## How it works
+
+**Angular and Canvas** draw the circuit and cars. **Spring Boot** delivers replay updates over Server-Sent Events and exposes the REST and GraphQL APIs. **FastAPI, Polars and NumPy** align telemetry by distance and run strategy calculations. **PostgreSQL** stores presets and **Redis** supports caching and rate limits. The Race Engineer supports OpenRouter and Cerebras.
+
+[Run locally](#quickstart) · [Production deployment](docs/release.md)
 
 ---
 
@@ -75,3 +85,8 @@ The console shows the source of each response. The API returns `cerebras`, `open
 or `openrouter_byok` after a successful provider response, and `deterministic_telemetry_engineer`
 when the local engine answers using the session data. The console's personal API key option uses
 OpenRouter. Keep server API keys out of Git.
+
+Opening the panel and changing laps refreshes the local analysis. Submit a question or choose a
+preset to ask the model about the selected session and drivers. If the key is missing or rejected,
+the quota is exhausted, or the provider is unavailable, the console explains the reason and
+continues to show the local analysis.

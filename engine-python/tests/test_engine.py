@@ -16,16 +16,17 @@ client = TestClient(app)
 
 
 @pytest.mark.parametrize(
-    ("byok", "status", "content", "source"),
+    ("byok", "status", "content", "source", "fallback_reason"),
     [
-        (False, 200, "Watch the yellow flags.", "cerebras"),
-        (False, 200, "  ", "deterministic_telemetry_engineer"),
-        (False, 429, "", "deterministic_telemetry_engineer"),
-        (True, 200, "Watch the yellow flags.", "openrouter_byok"),
+        (False, 200, "Watch the yellow flags.", "cerebras", None),
+        (False, 200, "  ", "deterministic_telemetry_engineer", "provider_unavailable"),
+        (False, 429, "", "deterministic_telemetry_engineer", "quota_exhausted"),
+        (True, 401, "", "deterministic_telemetry_engineer", "key_rejected"),
+        (True, 200, "Watch the yellow flags.", "openrouter_byok", None),
     ],
 )
 def test_ai_race_engineer_provider_contract(
-    byok: bool, status: int, content: str, source: str
+    byok: bool, status: int, content: str, source: str, fallback_reason: str | None
 ) -> None:
     def handle(request: httpx.Request) -> httpx.Response:
         calls.append(request)
@@ -37,6 +38,10 @@ def test_ai_race_engineer_provider_contract(
         redis_host="127.0.0.1", redis_port=1,
     )
     service = AiRaceEngineerService(settings, get_store(), httpx.MockTransport(handle))
+    automatic = asyncio.run(service.advise(RaceEngineerRequest(mode="stewards", session_key=9472)))
+    assert automatic.source == "deterministic_telemetry_engineer"
+    assert automatic.fallback_reason is None
+    assert not calls
     result = asyncio.run(service.advise(RaceEngineerRequest(
         mode="stewards", session_key=9472, question="How should we respond to the flags?",
         byok_api_key="test-openrouter" if byok else None,
@@ -54,6 +59,7 @@ def test_ai_race_engineer_provider_contract(
     assert "How should we respond to the flags?" in payload["messages"][-1]["content"]
     assert "Metrics=" in payload["messages"][-1]["content"]
     assert result.source == source
+    assert result.fallback_reason == fallback_reason
     if source.startswith("deterministic"):
         assert result.analysis.strip()
     else:

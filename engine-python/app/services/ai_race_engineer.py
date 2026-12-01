@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 from datetime import UTC, datetime
+from typing import Literal
 
 import httpx
 import redis
@@ -18,6 +19,7 @@ from app.services.telemetry_store import TelemetryStoreService
 _OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 _CEREBRAS_URL = "https://api.cerebras.ai/v1/chat/completions"
 _CEREBRAS_MODEL = "gpt-oss-120b"
+ProviderFailure = Literal["key_rejected", "quota_exhausted", "provider_unavailable"]
 
 
 class AiRaceEngineerService:
@@ -73,6 +75,8 @@ class AiRaceEngineerService:
             radio_call, headline, analysis, metrics, action_cue = self._analyze_stewards(req)
 
         source = "deterministic_telemetry_engineer"
+        fallback_reason: ProviderFailure | Literal["key_missing"] | None = None
+        question = (req.question or "").strip()
         byok_key = (req.byok_api_key or "").strip()
         endpoint = _OPENROUTER_URL
         if byok_key:
@@ -89,13 +93,16 @@ class AiRaceEngineerService:
             key = self.settings.openrouter_api_key.strip() if self._allow_server_model(model) else ""
             remote_source = "openrouter_free"
 
-        if key and (byok_key or self._consume_demo_quota(client_ip)):
-            q_txt = f" Engineer prompt: {req.question}." if req.question else ""
+        if question and not key:
+            fallback_reason = "key_missing"
+        elif question and not byok_key and not self._consume_demo_quota(client_ip):
+            fallback_reason = "quota_exhausted"
+        elif question:
             prompt = (
                 f"Mode={req.mode}. Radio={radio_call}. Summary={analysis} "
-                f"Metrics={metrics}.{q_txt} Respond in 2 crisp F1 pit-wall radio sentences."
+                f"Metrics={metrics}. Engineer prompt: {question}. Respond in 2 crisp F1 pit-wall radio sentences."
             )
-            llm = await self._call_llm(endpoint, key, model, prompt)
+            llm, fallback_reason = await self._call_llm(endpoint, key, model, prompt)
             if llm:
                 analysis = llm
                 source = remote_source
@@ -109,6 +116,7 @@ class AiRaceEngineerService:
             action_cue=action_cue,
             source=source,
             compute_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            fallback_reason=fallback_reason,
         )
 
     def _analyze_telemetry(self, req: RaceEngineerRequest) -> tuple[str, str, str, list[str], str]:
@@ -242,7 +250,9 @@ class AiRaceEngineerService:
         cue = "Monitor track limits warning count (3 strikes = Black/White flag) and VSC cheap-pit trigger."
         return radio, headline, analysis, metrics, cue
 
-    async def _call_llm(self, endpoint: str, api_key: str, model: str, prompt: str) -> str | None:
+    async def _call_llm(
+        self, endpoint: str, api_key: str, model: str, prompt: str
+    ) -> tuple[str | None, ProviderFailure | None]:
         headers = {"Authorization": f"Bearer {api_key}"}
         payload = {
             "model": model,
@@ -263,6 +273,13 @@ class AiRaceEngineerService:
                 resp = await client.post(endpoint, headers=headers, json=payload)
                 resp.raise_for_status()
                 content = resp.json()["choices"][0]["message"]["content"]
-                return (content.strip() or None) if isinstance(content, str) else None
+                if isinstance(content, str) and content.strip():
+                    return content.strip(), None
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in (402, 429):
+                return None, "quota_exhausted"
+            if exc.response.status_code in (401, 403):
+                return None, "key_rejected"
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
-            return None
+            pass
+        return None, "provider_unavailable"

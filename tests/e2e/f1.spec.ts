@@ -53,7 +53,20 @@ test.describe('F1 Race Control — Intense End-to-End & AI Verification', () => 
     await expect(page.getByLabel('OpenRouter Model')).toBeVisible();
     await page.getByRole('button', { name: /Hide OpenRouter BYOK/i }).click();
 
-    await page.getByRole('button', { name: 'Compare full-throttle duty & corner exits' }).click();
+    const question = '¿Cómo va Alonso en esta vuelta?';
+    await page.getByLabel('Race Engineer question').fill(question);
+    const [answer] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.url().endsWith('/api/v1/ai/race-engineer') &&
+        response.request().postDataJSON().question === question,
+      ),
+      page.getByRole('button', { name: 'Ask Race Engineer' }).click(),
+    ]);
+    expect(await answer.json()).toMatchObject({
+      source: 'deterministic_telemetry_engineer',
+      fallback_reason: 'key_missing',
+    });
+    await expect(page.getByText('No model key is configured.', { exact: false })).toBeVisible();
     await expect(page.getByText(/Cue:/)).toBeVisible({ timeout: 10_000 });
 
     await page.getByRole('button', { name: 'Copy Call' }).click();

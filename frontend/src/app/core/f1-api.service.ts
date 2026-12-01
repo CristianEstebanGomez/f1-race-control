@@ -47,7 +47,7 @@ export class F1ApiService {
 
   readonly demoToken = signal<string | null>(null);
   readonly openRouterKey = signal<string>('');
-  readonly openRouterModel = signal<string>('google/gemma-3-27b-it:free');
+  readonly openRouterModel = signal<string>('openrouter/free');
 
   setOpenRouterConfig(key: string, model: string): void {
     this.openRouterKey.set(key.trim());
@@ -189,7 +189,7 @@ export class F1ApiService {
   async adviseRaceEngineer(input: RaceEngineerInput): Promise<RaceEngineerResponse> {
     let headers = new HttpHeaders();
     const key = this.openRouterKey().trim();
-    if (key) {
+    if (key && input.question?.trim()) {
       headers = headers.set('X-OpenRouter-Key', key);
     }
     const payload: RaceEngineerInput = {

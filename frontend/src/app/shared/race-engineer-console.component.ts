@@ -22,6 +22,13 @@ const PROMPT_PRESETS: Record<'telemetry' | 'strategy' | 'stewards', string[]> = 
   ],
 };
 
+const FALLBACK_MESSAGES = {
+  key_missing: 'No model key is configured. Showing the local analysis for the selected session and drivers.',
+  quota_exhausted: 'The model reached its usage limit. Showing the local analysis.',
+  key_rejected: 'The provider rejected the key or model access. Showing the local analysis.',
+  provider_unavailable: 'The model is temporarily unavailable. Showing the local analysis.',
+};
+
 @Component({
   selector: 'app-race-engineer-console',
   standalone: true,
@@ -72,7 +79,7 @@ const PROMPT_PRESETS: Record<'telemetry' | 'strategy' | 'stewards', string[]> = 
             type="text"
             [(ngModel)]="byokModelInput"
             (ngModelChange)="syncByok()"
-            placeholder="Model (e.g. google/gemma-3-27b-it:free)"
+            placeholder="Model (e.g. openrouter/free)"
             aria-label="OpenRouter Model"
             class="sm:col-span-6 bg-white border border-[#d5d2c8] rounded px-2.5 py-1 text-xs font-mono-num text-[#111214]"
           />
@@ -96,15 +103,16 @@ const PROMPT_PRESETS: Record<'telemetry' | 'strategy' | 'stewards', string[]> = 
         <input
           type="text"
           [(ngModel)]="questionText"
-          (keyup.enter)="runEngineer()"
+          (keyup.enter)="askQuestion()"
+          maxlength="400"
           placeholder="Ask your Race Engineer about braking apex, undercut timing, tyre cliff, or FIA risks..."
           aria-label="Race Engineer question"
           class="flex-1 bg-[#f9f8f5] border border-[#d5d2c8] rounded px-3 py-1.5 text-xs text-[#111214]"
         />
         <button
           type="button"
-          [disabled]="loading()"
-          (click)="runEngineer()"
+          [disabled]="loading() || !questionText.trim()"
+          (click)="askQuestion()"
           class="px-3.5 py-1.5 rounded text-xs font-semibold bg-[#dc0000] text-white hover:bg-[#b80000] disabled:opacity-50 cursor-pointer shrink-0"
         >
           {{ loading() ? 'Decoding Telemetry...' : 'Ask Race Engineer' }}
@@ -118,6 +126,14 @@ const PROMPT_PRESETS: Record<'telemetry' | 'strategy' | 'stewards', string[]> = 
       }
 
       @if (brief(); as b) {
+        @if (b.fallback_reason; as reason) {
+          <div role="status" class="rounded border border-[#d5d2c8] bg-[#f4f3ef] px-3 py-2 text-xs">
+            {{ fallbackMessages[reason] }}
+            <button type="button" class="font-semibold underline" (click)="showByok.set(true)">
+              Use your OpenRouter key
+            </button>
+          </div>
+        }
         <div class="space-y-2.5">
           <!-- Pit-Wall Radio Banner (Contrast Anchor) -->
           <div class="bg-[#111214] text-white rounded px-3 py-2 flex flex-wrap items-center justify-between gap-2">
@@ -161,6 +177,8 @@ const PROMPT_PRESETS: Record<'telemetry' | 'strategy' | 'stewards', string[]> = 
 })
 export class RaceEngineerConsoleComponent implements OnInit, OnChanges {
   private readonly api = inject(F1ApiService);
+  private requestId = 0;
+  readonly fallbackMessages = FALLBACK_MESSAGES;
 
   readonly mode = input<'telemetry' | 'strategy' | 'stewards'>('telemetry');
   readonly sessionKey = input<number>(9472);
@@ -177,7 +195,7 @@ export class RaceEngineerConsoleComponent implements OnInit, OnChanges {
 
   questionText = '';
   byokKeyInput = '';
-  byokModelInput = 'google/gemma-3-27b-it:free';
+  byokModelInput = '';
 
   readonly presets = computed(() => PROMPT_PRESETS[this.mode()]);
 
@@ -207,10 +225,18 @@ export class RaceEngineerConsoleComponent implements OnInit, OnChanges {
 
   askPreset(preset: string): void {
     this.questionText = preset;
-    void this.runEngineer();
+    this.askQuestion();
   }
 
-  async runEngineer(): Promise<void> {
+  askQuestion(): void {
+    const question = this.questionText.trim();
+    if (question) {
+      void this.runEngineer(question);
+    }
+  }
+
+  private async runEngineer(question?: string): Promise<void> {
+    const requestId = ++this.requestId;
     this.loading.set(true);
     this.errorMsg.set(null);
     try {
@@ -220,14 +246,21 @@ export class RaceEngineerConsoleComponent implements OnInit, OnChanges {
         driver_a: Number(this.driverA()) || 1,
         driver_b: Number(this.driverB()) || 16,
         lap_number: Number(this.lapNumber()) || 5,
-        question: this.questionText.trim() || undefined,
+        question,
         stints: this.stints(),
       });
-      this.brief.set(res);
+      if (requestId === this.requestId) {
+        this.brief.set(res);
+      }
     } catch {
-      this.errorMsg.set('Race Engineer radio link temporarily unavailable. Retry after session sync.');
+      if (requestId === this.requestId) {
+        this.brief.set(null);
+        this.errorMsg.set('Race Engineer is unavailable. Try again in a moment.');
+      }
     } finally {
-      this.loading.set(false);
+      if (requestId === this.requestId) {
+        this.loading.set(false);
+      }
     }
   }
 

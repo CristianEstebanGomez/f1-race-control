@@ -11,8 +11,22 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
   selector: 'app-race-wall-page',
   standalone: true,
   imports: [CommonModule, FormsModule, TrackMapComponent, EchartPanelComponent],
+  styleUrl: './race-wall.page.css',
   template: `
     <div class="space-y-4">
+      <header class="replay-title">
+        <div>
+          <h1>Race replay</h1>
+          @if (selectedSession(); as session) {
+            <p>{{ session.year }} {{ session.country_name }} Grand Prix · {{ session.circuit_short_name }}</p>
+          }
+        </div>
+        <div class="replay-lap">
+          <span>Lap</span>
+          <strong>{{ selectedLap() }}</strong>
+          <span>/ {{ totalLaps() }}</span>
+        </div>
+      </header>
       <!-- Pit-Wall Control Strip -->
       <section aria-label="Race replay controls" class="bg-[#17191b] text-[#f4f3ef] border-l-4 border-[#dc0000] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-3">
@@ -91,9 +105,9 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
         <!-- Timing Tower -->
         <section class="xl:col-span-5 bg-white border border-[#d5d2c8] rounded-md overflow-hidden">
           <div class="px-3 py-2.5 border-b border-[#d5d2c8] bg-[#eae8e1] flex items-center justify-between">
-            <h1 class="font-display text-lg font-bold uppercase text-[#111214]">
+            <h2 class="font-display text-lg font-bold uppercase text-[#111214]">
               Timing Tower · Lap {{ selectedLap() }}
-            </h1>
+            </h2>
             <span class="text-xs font-mono-num text-[#52524e]">Click row to track car</span>
           </div>
 
@@ -271,6 +285,7 @@ export class RaceWallPageComponent implements OnInit, OnDestroy {
 
   readonly sessions = signal<SessionSummary[]>([]);
   readonly selectedSessionKey = signal<number>(9472);
+  readonly selectedSession = computed(() => this.sessions().find((session) => session.session_key === this.selectedSessionKey()));
   readonly selectedLap = signal<number>(15);
   readonly selectedDriver = signal<number>(1);
   readonly trackMode = signal<TrackOverlayMode>('cars');
@@ -283,8 +298,7 @@ export class RaceWallPageComponent implements OnInit, OnDestroy {
   private activeStream: EventSource | null = null;
 
   readonly totalLaps = computed(() => {
-    const s = this.sessions().find((x) => x.session_key === this.selectedSessionKey());
-    return s?.total_laps ?? this.snapshot()?.total_laps ?? 57;
+    return this.selectedSession()?.total_laps ?? this.snapshot()?.total_laps ?? 57;
   });
 
   readonly gapChartOption = computed<echarts.EChartsOption>(() => {

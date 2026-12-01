@@ -218,6 +218,7 @@ public final class EngineDtos {
             @JsonProperty("key_metrics") List<String> keyMetrics,
             @JsonProperty("action_cue") String actionCue,
             String source,
-            @JsonProperty("compute_ms") double computeMs
+            @JsonProperty("compute_ms") double computeMs,
+            @JsonProperty("fallback_reason") String fallbackReason
     ) {}
 }
