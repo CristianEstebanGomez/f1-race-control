@@ -1,10 +1,12 @@
 # Zero-Cost Production Deployment (`0 €/mes`)
 
-Run **F1 Race Control** 24/7 for free on **Oracle Cloud Always Free ARM64** (`2–4 OCPU`, `12–24 GB RAM`) behind **Caddy 2 Automatic HTTPS** or **Cloudflare Tunnel**.
+For a verified GitHub Actions release, use the [production deployment guide](release.md). Oracle may reclaim idle free instances.
+
+Run **F1 Race Control** 24/7 for free on **Oracle Cloud Always Free ARM64** (`2 OCPU`, `12 GB RAM`) behind **Caddy 2 Automatic HTTPS** or **Cloudflare Tunnel**.
 
 ```bash
 cp .env.example .env
-# Edit DOMAIN, JWT_SECRET (>= 32 random chars), POSTGRES_PASSWORD
+# Set DOMAIN, CORS_ALLOWED_ORIGINS=https://your-domain, JWT_SECRET and POSTGRES_PASSWORD
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 ```
 

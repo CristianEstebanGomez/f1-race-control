@@ -16,14 +16,19 @@ from app.models import (
 from app.services.telemetry_store import TelemetryStoreService
 
 _OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+_CEREBRAS_URL = "https://api.cerebras.ai/v1/chat/completions"
+_CEREBRAS_MODEL = "gpt-oss-120b"
 
 
 class AiRaceEngineerService:
     """Grounded F1 Pit-Wall AI Race Engineer over OpenF1 Polars telemetry & stint strategies."""
 
-    def __init__(self, settings: Settings, store: TelemetryStoreService) -> None:
+    def __init__(
+        self, settings: Settings, store: TelemetryStoreService, transport: httpx.AsyncBaseTransport | None = None
+    ) -> None:
         self.settings = settings
         self.store = store
+        self._transport = transport
         self._local_quota: dict[str, int] = {}
         self._redis: redis.Redis | None = None
         try:
@@ -68,20 +73,32 @@ class AiRaceEngineerService:
             radio_call, headline, analysis, metrics, action_cue = self._analyze_stewards(req)
 
         source = "deterministic_telemetry_engineer"
-        key = (req.byok_api_key or "").strip() or self.settings.openrouter_api_key.strip()
-        is_byok = bool((req.byok_api_key or "").strip())
-        model = (req.byok_model or "").strip() if is_byok else self.settings.openrouter_model
+        byok_key = (req.byok_api_key or "").strip()
+        endpoint = _OPENROUTER_URL
+        if byok_key:
+            key = byok_key
+            model = (req.byok_model or "").strip() or "openrouter/free"
+            remote_source = "openrouter_byok"
+        elif self.settings.ai_provider == "cerebras":
+            endpoint = _CEREBRAS_URL
+            key = self.settings.cerebras_api_key.strip()
+            model = _CEREBRAS_MODEL
+            remote_source = "cerebras"
+        else:
+            model = self.settings.openrouter_model
+            key = self.settings.openrouter_api_key.strip() if self._allow_server_model(model) else ""
+            remote_source = "openrouter_free"
 
-        if key and (is_byok or (self._allow_server_model(model) and self._consume_demo_quota(client_ip))):
+        if key and (byok_key or self._consume_demo_quota(client_ip)):
             q_txt = f" Engineer prompt: {req.question}." if req.question else ""
             prompt = (
                 f"Mode={req.mode}. Radio={radio_call}. Summary={analysis} "
                 f"Metrics={metrics}.{q_txt} Respond in 2 crisp F1 pit-wall radio sentences."
             )
-            llm = await self._call_llm(key, model, prompt)
+            llm = await self._call_llm(endpoint, key, model, prompt)
             if llm:
                 analysis = llm
-                source = "openrouter_byok" if is_byok else "openrouter_free"
+                source = remote_source
 
         return RaceEngineerResponse(
             mode=req.mode,
@@ -225,25 +242,27 @@ class AiRaceEngineerService:
         cue = "Monitor track limits warning count (3 strikes = Black/White flag) and VSC cheap-pit trigger."
         return radio, headline, analysis, metrics, cue
 
-    async def _call_llm(self, api_key: str, model: str, prompt: str) -> str | None:
+    async def _call_llm(self, endpoint: str, api_key: str, model: str, prompt: str) -> str | None:
+        headers = {"Authorization": f"Bearer {api_key}"}
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": "You are a Formula 1 race engineer. Answer in the question's language. "
+                 "Use the supplied evidence; say when information is missing."},
+                {"role": "user", "content": prompt},
+            ],
+        }
+        if endpoint == _CEREBRAS_URL:
+            payload.update(max_completion_tokens=640, reasoning_effort="low")
+        else:
+            headers["HTTP-Referer"] = "https://f1racecontrol.local"
+            payload.update(max_tokens=180, temperature=0.1)
+
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                resp = await client.post(
-                    _OPENROUTER_URL,
-                    headers={"Authorization": f"Bearer {api_key}", "HTTP-Referer": "https://f1racecontrol.local"},
-                    json={
-                        "model": model or "openrouter/free",
-                        "messages": [
-                            {"role": "system", "content": "You are a sharp Formula 1 Race Engineer on Pit-Wall Radio."},
-                            {"role": "user", "content": prompt},
-                        ],
-                        "max_tokens": 150,
-                        "temperature": 0.1,
-                    },
-                )
-                if resp.status_code == 200:
-                    txt = resp.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                    return txt or None
-        except Exception:
+            async with httpx.AsyncClient(timeout=10.0, transport=self._transport) as client:
+                resp = await client.post(endpoint, headers=headers, json=payload)
+                resp.raise_for_status()
+                content = resp.json()["choices"][0]["message"]["content"]
+                return (content.strip() or None) if isinstance(content, str) else None
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
             return None
-        return None

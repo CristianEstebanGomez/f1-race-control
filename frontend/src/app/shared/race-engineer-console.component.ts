@@ -44,7 +44,8 @@ const PROMPT_PRESETS: Record<'telemetry' | 'strategy' | 'stewards', string[]> = 
         <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono-num text-[#52524e]">
           @if (brief(); as b) {
             <span class="px-2 py-0.5 rounded bg-[#eae8e1] text-[#111214] font-semibold">
-              {{ b.source }} · {{ b.compute_ms }} ms
+              {{ b.source === 'cerebras' ? 'Cerebras · GPT OSS 120B' :
+                 b.source.startsWith('openrouter_') ? 'OpenRouter' : 'Local analysis' }} · {{ b.compute_ms }} ms
             </span>
           }
           <button

@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     redis_host: str = "localhost"
     redis_port: int = 6379
     http_timeout_sec: float = 15.0
+    ai_provider: Literal["openrouter", "cerebras"] = "openrouter"
+    cerebras_api_key: str = ""
     openrouter_api_key: str = ""
     openrouter_model: str = "openrouter/free"
     copilot_demo_daily_limit: int = 20

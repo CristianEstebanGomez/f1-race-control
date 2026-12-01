@@ -1,10 +1,14 @@
 name: F1 Race Control CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   python-engine:
@@ -52,12 +56,125 @@ jobs:
       - run: npx ng test --watch=false
 
   security-scan:
+    needs: java-backend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run Trivy filesystem vulnerability & misconfig scan
-        uses: aquasecurity/trivy-action@v0.36.0
+      - uses: actions/setup-java@v5
         with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Check fixable vulnerabilities and exposed secrets
+        uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_OFFLINE_SCAN: 'true'
+        with:
+          version: 'v0.76.2'
           scan-type: fs
+          scanners: vuln,secret
           scan-ref: .
           severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASE_URL: http://127.0.0.1:14200
+      CORS_ALLOWED_ORIGINS: http://127.0.0.1:14200
+      DOMAIN: ':80'
+      SITE_ADDRESS: ':80'
+      MARKET_MODE: replay
+      OPENROUTER_API_KEY: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+      - name: Install Playwright and Chromium
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Start the production stack on loopback
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ci.yml up --build --wait --wait-timeout 240
+      - name: Run browser tests
+        working-directory: tests/e2e
+        run: npm test -- --workers=1
+      - name: Collect container logs
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ci.yml logs --no-color > compose-e2e.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-diagnostics
+          path: |
+            compose-e2e.log
+            tests/e2e/test-results/
+          retention-days: 7
+      - name: Stop the test stack
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ci.yml down --volumes
+
+  images:
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    needs: [java-backend, python-engine, angular-frontend, security-scan, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      prefix: ${{ steps.registry.outputs.prefix }}
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [frontend, backend-java, engine-python]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - id: registry
+        run: echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.component }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: true
+          tags: ${{ steps.registry.outputs.prefix }}-${{ matrix.component }}:${{ github.sha }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.component }}
+          cache-to: type=gha,scope=${{ matrix.component }},mode=max
+
+  deploy:
+    if: vars.DEPLOY_ENABLED == 'true'
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: ${{ vars.DEPLOY_URL }}
+    env:
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+      DEPLOY_URL: ${{ vars.DEPLOY_URL }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+      IMAGE_PREFIX: ${{ needs.images.outputs.prefix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the release on the production host
+        run: bash scripts/send-release.sh

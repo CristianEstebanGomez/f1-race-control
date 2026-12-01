@@ -3,7 +3,7 @@
 ```mermaid
 flowchart LR
     UI["Angular 21 Pit-Wall UI\nDaylight Swiss Telemetry · Canvas Track · ECharts"]
-    GW["Spring Boot 3.5 Gateway (Java 21)\nREST · GraphQL @BatchMapping · SSE Replay · JWT · RateLimit"]
+    GW["Spring Boot 4.1 Gateway (Java 21)\nREST · GraphQL @BatchMapping · SSE Replay · JWT · RateLimit"]
     PY["FastAPI Engine (Python 3.12)\nPolars · NumPy · OpenF1 Parquet · Strategy Simulator"]
     PG[("PostgreSQL 16\nSaved Strategies · Steward Notes · Sync Audit")]
     RD[("Redis 7\nRate Limiting · Telemetry Cache")]

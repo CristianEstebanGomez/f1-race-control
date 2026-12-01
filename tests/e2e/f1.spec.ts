@@ -1,7 +1,4 @@
-import path from 'node:path';
 import { expect, Page, test } from '@playwright/test';
-
-const SCREENSHOT_DIR = path.resolve(__dirname, '../../docs/screenshots');
 
 function attachErrorCollectors(page: Page): string[] {
   const errors: string[] = [];
@@ -38,7 +35,7 @@ test.describe('F1 Race Control — Intense End-to-End & AI Verification', () => 
     await page.getByLabel('Select Grand Prix session').selectOption({ index: 0 });
     await expect(page.locator('tbody').getByText('VER', { exact: true })).toBeVisible({ timeout: 10_000 });
 
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'racewall.png'), fullPage: false });
+    await page.screenshot({ path: test.info().outputPath('racewall.png'), fullPage: false });
     expect(errors).toEqual([]);
   });
 
@@ -62,7 +59,7 @@ test.describe('F1 Race Control — Intense End-to-End & AI Verification', () => 
     await page.getByRole('button', { name: 'Copy Call' }).click();
     await expect(page.getByRole('button', { name: 'Copied Call' })).toBeVisible();
 
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'telemetry.png'), fullPage: false });
+    await page.screenshot({ path: test.info().outputPath('telemetry.png'), fullPage: false });
     expect(errors).toEqual([]);
   });
 
@@ -83,7 +80,7 @@ test.describe('F1 Race Control — Intense End-to-End & AI Verification', () => 
     await page.getByRole('button', { name: /Save Strategy Preset/i }).click();
     await expect(page.getByText(presetName)).toBeVisible({ timeout: 10_000 });
 
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'strategy.png'), fullPage: false });
+    await page.screenshot({ path: test.info().outputPath('strategy.png'), fullPage: false });
     expect(errors).toEqual([]);
   });
 
@@ -100,7 +97,7 @@ test.describe('F1 Race Control — Intense End-to-End & AI Verification', () => 
     await page.getByRole('button', { name: /Test GraphQL/i }).click();
     await expect(page.getByText(/GraphQL @BatchMapping query hydrated/)).toBeVisible({ timeout: 10_000 });
 
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'stewards.png'), fullPage: false });
+    await page.screenshot({ path: test.info().outputPath('stewards.png'), fullPage: false });
 
     // Mobile 390px check across all 4 routes
     await page.setViewportSize({ width: 390, height: 844 });

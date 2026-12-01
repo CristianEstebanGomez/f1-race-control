@@ -1,6 +1,6 @@
 # F1 Race Control — Telemetry Replay, Live Timing & Pit Strategy Studio
 
-> Full-stack Formula 1 engineering console powered by real **OpenF1 API v1** historical session, timing, stint, weather, FIA race control, and `3.7 Hz` car telemetry across **Angular 21 (Daylight Paddock Telemetry UI + HTML5 Canvas Circuit Engine + Apache ECharts)**, **Java 21 (Spring Boot 3.5 + SSE Live Replay + GraphQL `@BatchMapping` + PostgreSQL 16)**, and **Python 3.12 (FastAPI + Polars + NumPy + DuckDB + Redis)**.
+> Full-stack Formula 1 engineering console powered by real **OpenF1 API v1** historical session, timing, stint, weather, FIA race control, and `3.7 Hz` car telemetry across **Angular 21 (Daylight Paddock Telemetry UI + HTML5 Canvas Circuit Engine + Apache ECharts)**, **Java 21 (Spring Boot 4.1 + SSE Live Replay + GraphQL `@BatchMapping` + PostgreSQL 16)**, and **Python 3.12 (FastAPI + Polars + NumPy + DuckDB + Redis)**.
 
 ---
 
@@ -9,7 +9,7 @@
 ```mermaid
 flowchart LR
     UI["Angular 21 Pit-Wall UI\nDaylight Swiss Sheet · Canvas Track · ECharts"]
-    GW["Spring Boot 3.5 Gateway (Java 21)\nREST · GraphQL @BatchMapping · SSE Stream · Demo JWT · RateLimit"]
+    GW["Spring Boot 4.1 Gateway (Java 21)\nREST · GraphQL @BatchMapping · SSE Stream · Demo JWT · RateLimit"]
     PY["FastAPI Engine (Python 3.12)\nPolars · NumPy Distance Interpolation · OpenF1 Parquet · Strategy Solver"]
     PG[("PostgreSQL 16\nSaved Strategies · Steward Notes · Sync Audit")]
     RD[("Redis 7\nRate Limiting · Telemetry Cache")]
@@ -62,3 +62,16 @@ Zero-cost production overlay (`0 €/mes` Oracle Cloud ARM64 + Caddy HTTPS):
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 ```
+
+## Race Engineer providers
+
+Set `AI_PROVIDER=openrouter`, `OPENROUTER_API_KEY` and `OPENROUTER_MODEL=openrouter/free`
+in your local or deployment `.env` to enable hosted responses. To use
+[Cerebras](https://inference-docs.cerebras.ai/support/rate-limits), set
+`AI_PROVIDER=cerebras` and `CEREBRAS_API_KEY`. The server uses `gpt-oss-120b` in this mode.
+Apply the environment by recreating `engine-python` with the same Compose files you started it with.
+
+The console shows the source of each response. The API returns `cerebras`, `openrouter_free`
+or `openrouter_byok` after a successful provider response, and `deterministic_telemetry_engineer`
+when the local engine answers using the session data. The console's personal API key option uses
+OpenRouter. Keep server API keys out of Git.

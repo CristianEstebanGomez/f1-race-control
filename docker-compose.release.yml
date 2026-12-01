@@ -1,0 +1,25 @@
+services:
+  caddy:
+    profiles: [standalone-edge]
+
+  frontend:
+    build: !reset null
+    image: ${IMAGE_PREFIX:?set IMAGE_PREFIX}-frontend:${IMAGE_TAG:?set IMAGE_TAG}
+    networks:
+      default:
+      edge:
+        aliases: [f1-race-control-frontend]
+    ports: !reset []
+
+  backend-java:
+    build: !reset null
+    image: ${IMAGE_PREFIX:?set IMAGE_PREFIX}-backend-java:${IMAGE_TAG:?set IMAGE_TAG}
+
+  engine-python:
+    build: !reset null
+    image: ${IMAGE_PREFIX:?set IMAGE_PREFIX}-engine-python:${IMAGE_TAG:?set IMAGE_TAG}
+
+networks:
+  edge:
+    external: true
+    name: portfolio-edge

@@ -1,11 +1,63 @@
+import asyncio
+import json
+
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.config import Settings
+from app.main import app, get_store
+from app.models import RaceEngineerRequest
+from app.services.ai_race_engineer import AiRaceEngineerService
 from app.services.openf1_client import validate_openf1_url
 from app.services.telemetry_store import sanitize_csv_cell
 
 client = TestClient(app)
+
+
+@pytest.mark.parametrize(
+    ("byok", "status", "content", "source"),
+    [
+        (False, 200, "Watch the yellow flags.", "cerebras"),
+        (False, 200, "  ", "deterministic_telemetry_engineer"),
+        (False, 429, "", "deterministic_telemetry_engineer"),
+        (True, 200, "Watch the yellow flags.", "openrouter_byok"),
+    ],
+)
+def test_ai_race_engineer_provider_contract(
+    byok: bool, status: int, content: str, source: str
+) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(status, json={"choices": [{"message": {"content": content}}]})
+
+    calls: list[httpx.Request] = []
+    settings = Settings(
+        _env_file=None, ai_provider="cerebras", cerebras_api_key="test-cerebras",
+        redis_host="127.0.0.1", redis_port=1,
+    )
+    service = AiRaceEngineerService(settings, get_store(), httpx.MockTransport(handle))
+    result = asyncio.run(service.advise(RaceEngineerRequest(
+        mode="stewards", session_key=9472, question="How should we respond to the flags?",
+        byok_api_key="test-openrouter" if byok else None,
+    )))
+
+    (request,) = calls
+    expected_url = (
+        "https://openrouter.ai/api/v1/chat/completions" if byok
+        else "https://api.cerebras.ai/v1/chat/completions"
+    )
+    assert str(request.url) == expected_url
+    assert request.headers["Authorization"] == ("Bearer test-openrouter" if byok else "Bearer test-cerebras")
+    payload = json.loads(request.content)
+    assert payload["model"] == ("openrouter/free" if byok else "gpt-oss-120b")
+    assert "How should we respond to the flags?" in payload["messages"][-1]["content"]
+    assert "Metrics=" in payload["messages"][-1]["content"]
+    assert result.source == source
+    if source.startswith("deterministic"):
+        assert result.analysis.strip()
+    else:
+        assert result.analysis == content
 
 
 def test_health_and_sessions_and_track_geometry() -> None:

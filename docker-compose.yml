@@ -60,6 +60,11 @@ services:
       POLARS_MAX_THREADS: "2"
       DATA_MODE: ${DATA_MODE:-hybrid}
       OPENF1_BASE_URL: ${OPENF1_BASE_URL:-https://api.openf1.org/v1}
+      AI_PROVIDER: ${AI_PROVIDER:-openrouter}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openrouter/free}
+      CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-}
+      COPILOT_DEMO_DAILY_LIMIT: ${COPILOT_DEMO_DAILY_LIMIT:-20}
     ports:
       - "8001:8001"
     depends_on:

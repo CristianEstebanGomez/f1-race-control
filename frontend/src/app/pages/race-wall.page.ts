@@ -14,9 +14,9 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
   template: `
     <div class="space-y-4">
       <!-- Pit-Wall Control Strip -->
-      <section class="bg-white border border-[#d5d2c8] rounded-md p-3 flex flex-wrap items-center justify-between gap-3">
+      <section aria-label="Race replay controls" class="bg-[#17191b] text-[#f4f3ef] border-l-4 border-[#dc0000] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-3">
-          <label class="flex items-center gap-2 text-xs font-semibold text-[#52524e]">
+          <label class="flex items-center gap-2 text-xs font-semibold text-[#eae8e1]">
             <span>Grand Prix</span>
             <select
               [ngModel]="selectedSessionKey()"
@@ -32,7 +32,7 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
             </select>
           </label>
 
-          <div class="flex items-center gap-2 bg-[#eae8e1] border border-[#d5d2c8] rounded px-2.5 py-1">
+          <div class="flex items-center gap-2 bg-[#eae8e1] text-[#111214] border border-[#d5d2c8] rounded px-2.5 py-1">
             <span class="text-xs font-semibold text-[#52524e]">Lap</span>
             <input
               type="range"
@@ -69,7 +69,7 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
             >
               {{ snap.status_label }}
             </span>
-            <span class="text-xs font-mono-num text-[#52524e]">{{ snap.compute_ms }}ms</span>
+            <span class="text-xs font-mono-num text-[#c4c0b6]">{{ snap.compute_ms }}ms</span>
           }
           <a
             [href]="api.exportCsvUrl(selectedSessionKey(), selectedLap())"
