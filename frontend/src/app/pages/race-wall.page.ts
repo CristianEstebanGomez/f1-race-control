@@ -28,15 +28,15 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
         </div>
       </header>
       <!-- Pit-Wall Control Strip -->
-      <section aria-label="Race replay controls" class="bg-[#17191b] text-[#f4f3ef] border-l-4 border-[#dc0000] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3">
-          <label class="flex items-center gap-2 text-xs font-semibold text-[#eae8e1]">
+      <section aria-label="Race replay controls" class="replay-controls">
+        <div class="replay-inputs">
+          <label class="replay-session">
             <span>Grand Prix</span>
             <select
               [ngModel]="selectedSessionKey()"
               (ngModelChange)="onSessionChange($event)"
               aria-label="Select Grand Prix session"
-              class="bg-[#eae8e1] border border-[#d5d2c8] rounded px-2.5 py-1.5 text-sm font-semibold text-[#111214] cursor-pointer"
+              class="replay-select"
             >
               @for (s of sessions(); track s.session_key) {
                 <option [ngValue]="s.session_key">
@@ -46,7 +46,7 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
             </select>
           </label>
 
-          <div class="flex items-center gap-2 bg-[#eae8e1] text-[#111214] border border-[#d5d2c8] rounded px-2.5 py-1">
+          <div class="replay-scrubber">
             <span class="text-xs font-semibold text-[#52524e]">Lap</span>
             <input
               type="range"
@@ -55,7 +55,7 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
               [ngModel]="selectedLap()"
               (ngModelChange)="onLapScrub($event)"
               aria-label="Replay lap scrubber"
-              class="w-28 sm:w-40 accent-[#dc0000] cursor-pointer"
+              class="replay-range"
             />
             <span class="font-mono-num text-xs font-bold text-[#111214] w-14 text-right">
               {{ selectedLap() }} / {{ totalLaps() }}
@@ -65,13 +65,10 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
           <button
             type="button"
             (click)="toggleReplay()"
-            [class]="
-              isStreaming()
-                ? 'px-3 py-1.5 rounded text-xs font-semibold bg-[#111214] text-white hover:bg-[#333] cursor-pointer'
-                : 'px-3 py-1.5 rounded text-xs font-semibold bg-[#dc0000] text-white hover:bg-[#b80000] cursor-pointer'
-            "
+            class="replay-play"
+            [attr.aria-pressed]="isStreaming()"
           >
-            {{ isStreaming() ? 'Pause SSE Replay' : 'Play SSE Replay (5x)' }}
+            {{ isStreaming() ? 'Pause replay' : 'Play replay · 5×' }}
           </button>
         </div>
 
@@ -83,7 +80,7 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
             >
               {{ snap.status_label }}
             </span>
-            <span class="text-xs font-mono-num text-[#c4c0b6]">{{ snap.compute_ms }}ms</span>
+            <span class="text-xs font-mono-num text-[#52524e]">{{ snap.compute_ms }}ms</span>
           }
           <a
             [href]="api.exportCsvUrl(selectedSessionKey(), selectedLap())"
@@ -95,103 +92,23 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
       </section>
 
       @if (errorMessage()) {
-        <div class="bg-[#fef2f2] border border-[#fecaca] text-[#991b1b] px-3 py-2 rounded text-xs font-semibold">
+        <div role="alert" class="bg-[#fef2f2] border border-[#fecaca] text-[#991b1b] px-3 py-2 rounded text-xs font-semibold">
           {{ errorMessage() }}
         </div>
       }
 
       <!-- Broadcast Split: Left Timing Tower (5/12) + Right Track Canvas & Analytics (7/12) -->
-      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        <!-- Timing Tower -->
-        <section class="xl:col-span-5 bg-white border border-[#d5d2c8] rounded-md overflow-hidden">
-          <div class="px-3 py-2.5 border-b border-[#d5d2c8] bg-[#eae8e1] flex items-center justify-between">
-            <h2 class="font-display text-lg font-bold uppercase text-[#111214]">
-              Timing Tower · Lap {{ selectedLap() }}
-            </h2>
-            <span class="text-xs font-mono-num text-[#52524e]">Click row to track car</span>
-          </div>
-
-          <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse">
-              <thead>
-                <tr class="border-b border-[#d5d2c8] bg-[#f9f8f5] text-[11px] font-semibold uppercase text-[#52524e]">
-                  <th class="py-2 pl-3 pr-1">Pos</th>
-                  <th class="py-2 px-2">Driver</th>
-                  <th class="py-2 px-2 text-right">Gap / Int</th>
-                  <th class="py-2 px-2 text-right">Last Lap</th>
-                  <th class="py-2 px-1 text-center">Sectors</th>
-                  <th class="py-2 pl-1 pr-3 text-right">Tyre</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of snapshot()?.timing_rows ?? []; track row.driver_number) {
-                  <tr
-                    (click)="selectDriver(row.driver_number)"
-                    class="border-b border-[#eae8e1] hover:bg-[#f9f8f5] cursor-pointer transition-colors"
-                    [class.bg-[#fef2f2]]="row.driver_number === selectedDriver()"
-                  >
-                    <td class="py-1.5 pl-3 pr-1 font-mono-num text-xs font-bold text-[#111214]">
-                      {{ row.position }}
-                    </td>
-                    <td class="py-1.5 px-2">
-                      <div class="flex items-center gap-2">
-                        <span
-                          class="w-2.5 h-2.5 rounded-xs shrink-0"
-                          [style.background-color]="row.team_colour"
-                        ></span>
-                        <span class="font-display font-bold text-sm tracking-wide text-[#111214]">
-                          {{ row.name_acronym }}
-                        </span>
-                        <span class="text-[11px] text-[#52524e] hidden sm:inline truncate max-w-[92px]">
-                          {{ row.team_name }}
-                        </span>
-                      </div>
-                    </td>
-                    <td class="py-1.5 px-2 text-right font-mono-num text-xs">
-                      @if (row.position === 1) {
-                        <span class="font-bold text-[#111214]">LEADER</span>
-                      } @else if (row.retired) {
-                        <span class="text-[#dc2626] font-semibold">OUT</span>
-                      } @else {
-                        <span class="text-[#111214]">+{{ row.gap_to_leader_sec.toFixed(1) }}s</span>
-                      }
-                    </td>
-                    <td class="py-1.5 px-2 text-right font-mono-num text-xs text-[#111214]">
-                      {{ row.last_lap_sec ? formatLap(row.last_lap_sec) : '—' }}
-                    </td>
-                    <td class="py-1.5 px-1">
-                      <div class="flex items-center justify-center gap-1">
-                        <span [class]="sectorDotClass(row.s1_status)" title="Sector 1"></span>
-                        <span [class]="sectorDotClass(row.s2_status)" title="Sector 2"></span>
-                        <span [class]="sectorDotClass(row.s3_status)" title="Sector 3"></span>
-                      </div>
-                    </td>
-                    <td class="py-1.5 pl-1 pr-3 text-right">
-                      <span
-                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-mono-num font-bold border"
-                        [class]="compoundBadgeClass(row.compound)"
-                      >
-                        {{ row.compound.slice(0, 1) }} · L{{ row.tyre_age }}
-                      </span>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <!-- Right Column: Track Canvas + Pace Chart + Weather & Flags -->
-        <section class="xl:col-span-7 space-y-4">
-          <div class="bg-white border border-[#d5d2c8] rounded-md p-3 space-y-3">
+      <div class="race-workspace">
+          <section class="race-map bg-white border border-[#d5d2c8] rounded-md p-3 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="font-display text-lg font-bold uppercase text-[#111214]">
                 Circuit Telemetry Map · #{{ selectedDriver() }} Selected
               </h2>
-              <div class="inline-flex border border-[#d5d2c8] rounded overflow-hidden bg-[#eae8e1]">
+              <div role="group" aria-label="Circuit overlays" class="inline-flex flex-wrap border border-[#d5d2c8] rounded bg-[#eae8e1]">
                 <button
                   type="button"
                   (click)="trackMode.set('cars')"
+                  [attr.aria-pressed]="trackMode() === 'cars'"
                   [class]="modeBtnClass('cars')"
                 >
                   Live Cars
@@ -199,6 +116,7 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
                 <button
                   type="button"
                   (click)="trackMode.set('speed')"
+                  [attr.aria-pressed]="trackMode() === 'speed'"
                   [class]="modeBtnClass('speed')"
                 >
                   Speed Heatmap
@@ -206,6 +124,7 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
                 <button
                   type="button"
                   (click)="trackMode.set('brake')"
+                  [attr.aria-pressed]="trackMode() === 'brake'"
                   [class]="modeBtnClass('brake')"
                 >
                   Brake Zones
@@ -243,9 +162,95 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
                 </div>
               </div>
             }
+          </section>
+
+        <!-- Timing Tower -->
+        <section class="timing-panel bg-white border border-[#d5d2c8] rounded-md overflow-hidden">
+          <div class="px-3 py-2.5 border-b border-[#d5d2c8] bg-[#eae8e1] flex flex-wrap items-center justify-between gap-x-2">
+            <h2 class="font-display text-lg font-bold uppercase text-[#111214]">
+              Timing Tower · Lap {{ selectedLap() }}
+            </h2>
+            <span class="text-xs text-[#52524e]">Select a driver to follow</span>
           </div>
 
-          <!-- Top 8 Lap Pace Snapshot Bar Chart -->
+          <div class="timing-scroll">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-[#d5d2c8] bg-[#f9f8f5] text-[11px] font-semibold uppercase text-[#52524e]">
+                  <th class="py-2 pl-3 pr-1">Pos</th>
+                  <th class="py-2 px-2">Driver</th>
+                  <th class="py-2 px-2 text-right">Gap / Int</th>
+                  <th class="py-2 px-2 text-right">Last Lap</th>
+                  <th class="py-2 px-1 text-center">Sectors</th>
+                  <th class="py-2 pl-1 pr-3 text-right">Tyre</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of snapshot()?.timing_rows ?? []; track row.driver_number) {
+                  <tr
+                    (click)="selectDriver(row.driver_number)"
+                    class="border-b border-[#eae8e1] hover:bg-[#f9f8f5] cursor-pointer transition-colors"
+                    [class.bg-[#fef2f2]]="row.driver_number === selectedDriver()"
+                  >
+                    <td class="py-1.5 pl-3 pr-1 font-mono-num text-xs font-bold text-[#111214]">
+                      {{ row.position }}
+                    </td>
+                    <td class="py-1.5 px-2">
+                      <button
+                        type="button"
+                        class="driver-toggle"
+                        [attr.aria-label]="'Follow ' + row.name_acronym"
+                        [attr.aria-pressed]="row.driver_number === selectedDriver()"
+                      >
+                        <span
+                          class="w-2.5 h-2.5 rounded-xs shrink-0"
+                          [style.background-color]="row.team_colour"
+                        ></span>
+                        <span class="font-display font-bold text-sm tracking-wide text-[#111214]">
+                          {{ row.name_acronym }}
+                        </span>
+                        <span class="text-[11px] text-[#52524e] hidden sm:inline truncate max-w-[92px]">
+                          {{ row.team_name }}
+                        </span>
+                      </button>
+                    </td>
+                    <td class="py-1.5 px-2 text-right font-mono-num text-xs">
+                      @if (row.position === 1) {
+                        <span class="font-bold text-[#111214]">LEADER</span>
+                      } @else if (row.retired) {
+                        <span class="text-[#dc2626] font-semibold">OUT</span>
+                      } @else {
+                        <span class="text-[#111214]">+{{ row.gap_to_leader_sec.toFixed(1) }}s</span>
+                      }
+                    </td>
+                    <td class="py-1.5 px-2 text-right font-mono-num text-xs text-[#111214]">
+                      {{ row.last_lap_sec ? formatLap(row.last_lap_sec) : '—' }}
+                    </td>
+                    <td class="py-1.5 px-1">
+                      <div class="flex items-center justify-center gap-1">
+                        <span [class]="sectorDotClass(row.s1_status)" title="Sector 1"></span>
+                        <span [class]="sectorDotClass(row.s2_status)" title="Sector 2"></span>
+                        <span [class]="sectorDotClass(row.s3_status)" title="Sector 3"></span>
+                      </div>
+                    </td>
+                    <td class="py-1.5 pl-1 pr-3 text-right">
+                      <span
+                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-mono-num font-bold border"
+                        [class]="compoundBadgeClass(row.compound)"
+                      >
+                        {{ row.compound.slice(0, 1) }} · L{{ row.tyre_age }}
+                      </span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Right Column: Track Canvas + Pace Chart + Weather & Flags -->
+        <section class="race-analytics min-w-0 space-y-4">
+          <!-- Top 10 Lap Pace Snapshot Bar Chart -->
           <div class="bg-white border border-[#d5d2c8] rounded-md p-3">
             <div class="flex items-center justify-between mb-2">
               <h2 class="font-display text-lg font-bold uppercase text-[#111214]">

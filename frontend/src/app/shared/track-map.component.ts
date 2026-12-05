@@ -21,11 +21,11 @@ export type TrackOverlayMode = 'cars' | 'speed' | 'brake';
       <canvas
         #canvasRef
         class="block w-full cursor-pointer"
-        style="height: 360px"
+        style="height: clamp(235px, 32vw, 360px)"
         (click)="onCanvasClick($event)"
       ></canvas>
       @if (mode === 'speed') {
-        <div class="px-3 py-1.5 border-t border-[#d5d2c8] bg-[#eae8e1] flex items-center justify-between text-[11px] font-mono-num text-[#52524e]">
+        <div class="px-3 py-1.5 border-t border-[#d5d2c8] bg-[#eae8e1] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-num text-[#52524e]">
           <span>SLOW CORNERS (&lt; 110 km/h)</span>
           <div class="flex items-center gap-1.5">
             <span class="inline-block w-5 h-2 rounded-xs bg-[#0f4c81]"></span>
@@ -35,7 +35,7 @@ export type TrackOverlayMode = 'cars' | 'speed' | 'brake';
           <span>FULL THROTTLE (&gt; 280 km/h)</span>
         </div>
       } @else if (mode === 'brake') {
-        <div class="px-3 py-1.5 border-t border-[#d5d2c8] bg-[#eae8e1] flex items-center justify-between text-[11px] font-mono-num text-[#52524e]">
+        <div class="px-3 py-1.5 border-t border-[#d5d2c8] bg-[#eae8e1] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-num text-[#52524e]">
           <span>COAST / ACCELERATION</span>
           <span class="inline-flex items-center gap-1.5 font-semibold text-[#dc0000]">
             <span class="inline-block w-4 h-2 rounded-xs bg-[#dc0000]"></span> HEAVY BRAKE ZONES (&gt;= 50%)
