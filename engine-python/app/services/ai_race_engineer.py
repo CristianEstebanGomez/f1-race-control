@@ -266,7 +266,7 @@ class AiRaceEngineerService:
             payload.update(max_completion_tokens=640, reasoning_effort="low")
         else:
             headers["HTTP-Referer"] = "https://f1racecontrol.local"
-            payload.update(max_tokens=180, temperature=0.1)
+            payload.update(max_tokens=300, temperature=0.1, reasoning={"enabled": False})
 
         try:
             async with httpx.AsyncClient(timeout=10.0, transport=self._transport) as client:
