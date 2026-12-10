@@ -56,6 +56,9 @@ def test_ai_race_engineer_provider_contract(
     assert request.headers["Authorization"] == ("Bearer test-openrouter" if byok else "Bearer test-cerebras")
     payload = json.loads(request.content)
     assert payload["model"] == ("openrouter/free" if byok else "gpt-oss-120b")
+    if byok:
+        assert payload["reasoning"] == {"enabled": False}
+        assert payload["max_tokens"] == 300
     assert "How should we respond to the flags?" in payload["messages"][-1]["content"]
     assert "Metrics=" in payload["messages"][-1]["content"]
     assert result.source == source
