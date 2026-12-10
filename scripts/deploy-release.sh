@@ -50,6 +50,15 @@ check_preview_gate() {
 
 check_public_url() {
   local api_path=/api/v1/sessions
+  local access_mode
+  access_mode=$(sed -n 's/^PORTFOLIO_ACCESS_MODE=//p' "$env_file")
+  if [[ $access_mode == interface ]]; then
+    curl --fail --silent --show-error --max-time 10 "$CORS_ALLOWED_ORIGINS/" | grep -i '<!doctype html' >/dev/null &&
+      check_url "$CORS_ALLOWED_ORIGINS$api_path" |
+        python3 -c 'import json, sys; data = json.load(sys.stdin); sys.exit(0 if isinstance(data, (list, dict)) and data else 1)' &&
+      [[ $(curl --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' "$CORS_ALLOWED_ORIGINS$api_path") == 401 ]]
+    return
+  fi
   check_url "$CORS_ALLOWED_ORIGINS/" | grep -i '<!doctype html' >/dev/null &&
     check_url "$CORS_ALLOWED_ORIGINS$api_path" |
       python3 -c 'import json, sys; data = json.load(sys.stdin); sys.exit(0 if isinstance(data, (list, dict)) and data else 1)' &&

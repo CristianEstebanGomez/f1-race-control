@@ -1,10 +1,10 @@
 # F1 Race Control — Telemetry Replay, Live Timing & Pit Strategy Studio
 
-[Open the hosted application](https://f1-race-control.34-175-61-238.sslip.io/) · Reviewer sign-in required.
+[Open the public interface](https://f1-race-control.34-175-61-238.sslip.io/) · [Reviewer sign-in for live data, AI and interactive features](https://f1-race-control.34-175-61-238.sslip.io/_preview/login).
 
 Replay a Formula 1 session, compare two drivers on the same lap and simulate a pit strategy.
 
-## What to try
+## What to try after signing in
 
 Start a race replay, select a driver in the timing tower, then open Telemetry to compare braking points. Session data comes from historical OpenF1 recordings.
 
