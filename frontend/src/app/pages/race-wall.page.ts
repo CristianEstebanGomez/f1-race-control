@@ -68,8 +68,9 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
             (click)="toggleReplay()"
             class="replay-play"
             [attr.aria-pressed]="isStreaming()"
+            [attr.aria-label]="isStreaming() ? 'Pause replay' : 'Play replay · 5×'"
           >
-            {{ isStreaming() ? 'Pause replay' : 'Play replay · 5×' }}
+            {{ isStreaming() ? 'Pause replay' : 'Play · 5×' }}
           </button>
         </div>
 
@@ -108,9 +109,9 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
           <section class="race-map bg-white border border-[#d5d2c8] rounded-md p-3 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="font-display text-lg font-bold uppercase text-[#111214]">
-                Circuit Telemetry Map · #{{ selectedDriver() }} Selected
+                Circuit telemetry map · #{{ selectedDriver() }}
               </h2>
-              <div role="group" aria-label="Circuit overlays" class="inline-flex flex-wrap border border-[#d5d2c8] rounded bg-[#eae8e1]">
+              <div role="group" aria-label="Circuit overlays" class="circuit-overlays inline-flex flex-wrap border border-[#d5d2c8] rounded bg-[#eae8e1]">
                 <button
                   type="button"
                   (click)="trackMode.set('cars')"

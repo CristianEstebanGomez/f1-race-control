@@ -96,9 +96,20 @@
 }
 
 @media (max-width: 575px) {
-  .replay-title { align-items: center; }
-  .replay-inputs, .replay-session, .replay-scrubber { width: 100%; }
-  .replay-range { flex: 1; }
-  .replay-play, .replay-select, .replay-scrubber { min-height: 42px; }
+  .replay-title { padding: 12px 14px; }
+  .replay-title h1 { font-size: 2rem; }
+  .replay-title p { margin-top: 4px; font-size: .875rem; }
+  .replay-lap { display: none; }
+  .replay-controls { padding: 9px 10px; }
+  .replay-inputs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 8px;
+    width: 100%;
+  }
+  .replay-session { grid-column: 1 / -1; }
+  .replay-scrubber { gap: 5px; }
+  .replay-range { flex: 1; min-height: 36px; }
+  .replay-play, .replay-select, .replay-scrubber, .circuit-overlays button { min-height: 44px; }
   .driver-toggle { min-height: 36px; }
 }
