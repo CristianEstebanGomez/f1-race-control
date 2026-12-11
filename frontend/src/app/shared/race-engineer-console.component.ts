@@ -24,7 +24,7 @@ const PROMPT_PRESETS: Record<'telemetry' | 'strategy' | 'stewards', string[]> = 
 
 const FALLBACK_MESSAGES = {
   key_missing: 'No model key is configured. Showing the local analysis for the selected session and drivers.',
-  quota_exhausted: 'The model reached its usage limit. Showing the local analysis.',
+  quota_exhausted: 'The AI provider reached its usage limit. The analysis below uses the available race data.',
   key_rejected: 'The provider rejected the key or model access. Showing the local analysis.',
   provider_unavailable: 'The model is temporarily unavailable. Showing the local analysis.',
 };
