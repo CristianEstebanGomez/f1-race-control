@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -91,7 +92,12 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
         </div>
       </section>
 
-      @if (errorMessage()) {
+      @if (reviewAccessRequired()) {
+        <p role="status" class="rounded-lg border border-current p-3 text-sm">
+          This interface is public. Live data and interactive features require reviewer access.
+          <a class="font-semibold underline" href="/_preview/login">Sign in as reviewer</a>
+        </p>
+      } @else if (errorMessage()) {
         <div role="alert" class="bg-[#fef2f2] border border-[#fecaca] text-[#991b1b] px-3 py-2 rounded text-xs font-semibold">
           {{ errorMessage() }}
         </div>
@@ -348,6 +354,8 @@ export class RaceWallPageComponent implements OnInit, OnDestroy {
     this.stopStream();
   }
 
+  readonly reviewAccessRequired = signal(false);
+
   private async bootstrap(): Promise<void> {
     try {
       const list = await this.api.listSessions();
@@ -358,7 +366,12 @@ export class RaceWallPageComponent implements OnInit, OnDestroy {
         this.selectedLap.set(Math.min(18, defaultSess.total_laps));
       }
       await this.loadSessionGeometryAndTiming();
-    } catch {
+    } catch (err) {
+      if (err instanceof HttpErrorResponse && err.status === 401 &&
+          err.error?.error === 'review_access_required') {
+        this.reviewAccessRequired.set(true);
+        return;
+      }
       this.errorMessage.set('Could not load OpenF1 session feed from backend gateway.');
     }
   }
