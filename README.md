@@ -1,6 +1,8 @@
 # F1 Race Control — Telemetry Replay, Live Timing & Pit Strategy Studio
 
-[Try the interactive portfolio](https://f1-race-control.34-175-61-238.sslip.io/) · [Reviewer sign-in for AI and restricted features](https://f1-race-control.34-175-61-238.sslip.io/_preview/login).
+**[Open the live app ↗](https://f1-race-control.34-175-61-238.sslip.io/)**
+
+Open the app and try its AI assistant without an account. [Reviewer sign-in](https://f1-race-control.34-175-61-238.sslip.io/_preview/login) is available for restricted features.
 
 Replay a Formula 1 session, compare two drivers on the same lap and simulate a pit strategy.
 
