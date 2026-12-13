@@ -1,17 +1,23 @@
-# F1 Race Control — OpenF1 Replay, 3D Circuits & Pit Strategy
+# F1 Race Control · Race replays, 3D circuits and pit strategy
 
-**[Open the live app ↗](https://f1-race-control.34-175-61-238.sslip.io/)**
+**[Open F1 Race Control ↗](https://f1-race-control.34-175-61-238.sslip.io/)** · [Mobile view](docs/screenshots/phone.jpg) · [Architecture](#architecture) · [Run locally](#quickstart) · [Deployment](docs/release.md)
 
-Open the app and try its AI assistant without an account. [Reviewer sign-in](https://f1-race-control.34-175-61-238.sslip.io/_preview/login) is available for restricted features.
+[![CI on main](https://github.com/CristianEstebanGomez/f1-race-control/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CristianEstebanGomez/f1-race-control/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-245650)](LICENSE)
 
-Replay a Formula 1 session, compare two drivers on the same lap and simulate a pit strategy.
+Replay three 2024 Grands Prix with OpenF1 data, follow a driver in Three.js, inspect telemetry and simulate pit stops.
 
-## What to try
+[![Sakhir in Three.js with Alonso selected and the timing tower alongside](docs/screenshots/overview.jpg)](https://f1-race-control.34-175-61-238.sslip.io/)
 
-1. Select **ALO** on the timing tower, click **3D circuit** and rotate the circuit. Press Play to advance the replay.
-2. Follow **Ask Engineer** to carry the session, driver and lap into the analysis. Try “¿Cómo va Alonso en esta vuelta?”.
-3. For paired speed and braking traces, open [Telemetry](https://f1-race-control.34-175-61-238.sslip.io/telemetry). Try Bahrain lap 5 (VER/LEC), Monaco lap 12 (LEC/PIA) or Silverstone lap 18 (HAM/VER).
-4. [Simulate a strategy](https://f1-race-control.34-175-61-238.sslip.io/strategy). The stint lengths must add up to the race distance. Saving changes requires engineer access.
+## Where was Alonso on lap 18, and what did his sector times look like?
+
+Select **ALO** in the timing tower. Choose **3D circuit**, rotate the track and press **Play**. Open **Ask Engineer** to take the driver and lap into the analysis. Try “¿Cómo va Alonso en esta vuelta?”.
+
+**Data boundary.** The archive covers Bahrain, Monaco and Great Britain in 2024. Lap times are historical, positions are reconstructed and the strategy simulator produces estimates.
+
+The public walkthrough needs no account. [Reviewer sign-in](https://f1-race-control.34-175-61-238.sslip.io/_preview/login) unlocks restricted features. External AI responses depend on provider availability and quota.
+
+- For paired speed and braking traces, open [Telemetry](https://f1-race-control.34-175-61-238.sslip.io/telemetry). Try Bahrain lap 5 (VER/LEC), Monaco lap 12 (LEC/PIA) or Silverstone lap 18 (HAM/VER).
+- [Simulate a strategy](https://f1-race-control.34-175-61-238.sslip.io/strategy). The stint lengths must add up to the race distance. Saving changes requires engineer access.
 
 ### What the data means
 
@@ -36,7 +42,7 @@ The default map uses Canvas. The optional Three.js module loads on demand. It ba
 ```mermaid
 flowchart LR
     UI["Angular 21 Pit-Wall UI\nDaylight Swiss Sheet · Canvas Track · ECharts"]
-    GW["Spring Boot 4.1 Gateway (Java 21)\nREST · GraphQL @BatchMapping · SSE Stream · Demo JWT · RateLimit"]
+    GW["Spring Boot 4.1 Gateway (Java 21)\nREST · GraphQL @BatchMapping · SSE Stream · JWT · RateLimit"]
     PY["FastAPI Engine (Python 3.12)\nPolars · NumPy Distance Interpolation · OpenF1 Parquet · Strategy Solver"]
     PG[("PostgreSQL 16\nSaved Strategies · Steward Notes · Sync Audit")]
     RD[("Redis 7\nRate Limiting · Telemetry Cache")]
@@ -48,7 +54,7 @@ flowchart LR
     PY <--> RD
 ```
 
-See [Functional Spec](docs/SPEC.md), [Architecture & ADRs](docs/architecture.md), [Design System](DESIGN.md), [Security Policy](SECURITY.md), and [Zero-Cost Deploy Guide](docs/deploy-free.md).
+See [Functional Spec](docs/SPEC.md), [Architecture & ADRs](docs/architecture.md), [Design System](DESIGN.md), [Security Policy](SECURITY.md), and [Alternative hosting guide](docs/deploy-free.md).
 
 ---
 
@@ -57,13 +63,13 @@ See [Functional Spec](docs/SPEC.md), [Architecture & ADRs](docs/architecture.md)
 - **Pit-Wall Race Replay & Timing Tower (`/race-wall`)**: Interactive HTML5 Canvas track map built from real OpenF1 `(x, y)` coordinates with 3 views (`Cars`, `Speed Heatmap`, `Brake Zones`), animated lap scrubber + hardened SSE replay (`SseEmitter(0L)` + `3600s` Nginx upstream), sector highlights (`Purple` / `Green`), Pirelli tyre compound ages, and historical flags.
 - **Distance-Aligned 2-Driver Telemetry (`/telemetry`)**: Synchronizes `3.7 Hz` Speed, Throttle, Brake, Gear, RPM, and computed Time Delta (`Δt s`) along exact circuit distance (`0–5412m`) + automated braking-zone comparison.
 - **Box, Box! AI Race Engineer (`POST /api/v1/ai/race-engineer`)**: Context-aware Pit-Wall Radio console integrated into Telemetry, Strategy, and Stewards views with quick prompt chips, real Polars metrics grounding, optional OpenRouter `:free` / BYOK key forwarding (`X-OpenRouter-Key`), Redis daily rate quotas, and safe clipboard export.
-- **Pit-Stop & Tire Degradation Strategy Simulator (`/strategy`)**: Historical stint timelines + fuel-corrected illustrative tyre degradation model computing total race time, undercut window gain, and Demo JWT PostgreSQL preset persistence.
+- **Pit-Stop & Tire Degradation Strategy Simulator (`/strategy`)**: Historical stint timelines + fuel-corrected illustrative tyre degradation model computing total race time, undercut window gain, and JWT PostgreSQL preset persistence.
 - **Stewards, Weather & SSRF-Pinned OpenF1 Sync (`/stewards`)**: Real FIA Race Control logs, circuit temperatures/wind curves, CSV export (`CWE-1236` hardened), and on-demand historical OpenF1 sync pinned strictly to `https://api.openf1.org/v1/`.
 - **Verified Load Benchmark**: [`docs/benchmarks/f1-telemetry-vs-graphql.md`](docs/benchmarks/f1-telemetry-vs-graphql.md) (`100.00%` pass across 690 requests, `p(95) = 93.66 ms`).
 
 ---
 
-## Verified Screenshots
+## Feature gallery
 
 - Pit-Wall Replay, Timing Tower & Speed Heatmap: [`docs/screenshots/racewall.png`](docs/screenshots/racewall.png)
 - 2-Driver Distance Telemetry & AI Race Engineer: [`docs/screenshots/telemetry.png`](docs/screenshots/telemetry.png)
@@ -85,7 +91,7 @@ docker compose up --build -d
 - **GraphiQL Explorer:** `http://localhost:8080/graphiql`
 - **FastAPI Docs:** `http://localhost:8001/docs`
 
-Zero-cost production overlay (`0 €/mes` Oracle Cloud ARM64 + Caddy HTTPS):
+Production overlay with Caddy HTTPS:
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 ```
