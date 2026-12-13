@@ -122,6 +122,6 @@ export class AppComponent {
   readonly api = inject(F1ApiService);
 
   signInDemo(): void {
-    void this.api.ensureDemoAuth();
+    void this.api.ensureDemoAuth().catch(() => window.location.assign('/_preview/login'));
   }
 }

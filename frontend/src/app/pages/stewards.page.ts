@@ -19,7 +19,7 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
             FIA Stewards Log, Weather &amp; OpenF1 Sync
           </h1>
           <p class="text-xs text-[#52524e]">
-            Official Race Control events, circuit temperature profile, GraphQL &#64;BatchMapping test, and SSRF-pinned OpenF1 verifier
+            Review historical flag messages and conditions from OpenF1. Engineer tools require sign-in.
           </p>
         </div>
 
@@ -36,14 +36,14 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
           </select>
           <button
             type="button"
-            (click)="runGraphqlCheck()"
+            (click)="restricted(runGraphqlCheck())"
             class="px-3 py-1.5 rounded text-xs font-semibold bg-[#0f4c81] text-white hover:bg-[#0c3b64] cursor-pointer"
           >
             Test GraphQL &#64;BatchMapping
           </button>
           <button
             type="button"
-            (click)="verifyLiveOpenF1()"
+            (click)="restricted(verifyLiveOpenF1())"
             class="px-3 py-1.5 rounded text-xs font-semibold bg-[#dc0000] text-white hover:bg-[#b80000] cursor-pointer"
           >
             Verify OpenF1 Upstream
@@ -101,7 +101,7 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
         <!-- Engineer Notes in PostgreSQL -->
         <section class="lg:col-span-5 bg-white border border-[#d5d2c8] rounded-md p-4 space-y-3">
           <h2 class="font-display text-lg font-bold uppercase text-[#111214]">
-            Engineer Incident Annotations (PostgreSQL JWT)
+            Engineer notes
           </h2>
           <div class="space-y-2 border-b border-[#eae8e1] pb-3">
             <div class="flex gap-2">
@@ -130,7 +130,7 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
             />
             <button
               type="button"
-              (click)="addNote()"
+              (click)="restricted(addNote())"
               [disabled]="!noteSummary.trim()"
               class="w-full px-3 py-1.5 rounded text-xs font-semibold bg-[#111214] text-white hover:bg-[#dc0000] disabled:opacity-40 cursor-pointer"
             >
@@ -208,7 +208,7 @@ export class StewardsPageComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    void this.init();
+    void this.init().catch(() => this.syncBanner.set('Session unavailable. Please retry.'));
   }
 
   private async init(): Promise<void> {
@@ -222,11 +222,16 @@ export class StewardsPageComponent implements OnInit {
     const [ev, wt, nt] = await Promise.all([
       this.api.getRaceControl(key),
       this.api.getWeather(key),
-      this.api.listStewardNotes(key),
+      this.api.demoToken() ? this.api.listStewardNotes(key).catch(() => []) : Promise.resolve([]),
     ]);
+    if (key !== this.sessionKey()) return;
     this.events.set(ev);
     this.weather.set(wt);
     this.notes.set(nt);
+  }
+
+  restricted(task: Promise<void>): void {
+    void task.catch(() => this.syncBanner.set('Engineer tool unavailable. Check your sign-in and try again.'));
   }
 
   async addNote(): Promise<void> {

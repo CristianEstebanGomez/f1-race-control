@@ -1,8 +1,9 @@
+import { RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import * as echarts from 'echarts';
+import type * as echarts from 'echarts';
 import { F1ApiService } from '../core/f1-api.service';
 import { SessionSummary, TimingSnapshotResponse, TrackGeometry } from '../core/models';
 import { EchartPanelComponent } from '../shared/echart-panel.component';
@@ -11,15 +12,15 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
 @Component({
   selector: 'app-race-wall-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TrackMapComponent, EchartPanelComponent],
+  imports: [RouterLink, CommonModule, FormsModule, TrackMapComponent, EchartPanelComponent],
   styleUrl: './race-wall.page.css',
   template: `
     <div class="space-y-4">
       <header class="replay-title">
         <div>
-          <h1>Race replay</h1>
+          <h1>{{ selectedSession()?.circuit_short_name || "Race replay" }}</h1>
           @if (selectedSession(); as session) {
-            <p>{{ session.year }} {{ session.country_name }} Grand Prix · {{ session.circuit_short_name }}</p>
+            <p>{{ session.year }} {{ session.country_name }} Grand Prix · OpenF1 replay</p>
           }
         </div>
         <div class="replay-lap">
@@ -55,6 +56,7 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
               [max]="totalLaps()"
               [ngModel]="selectedLap()"
               (ngModelChange)="onLapScrub($event)"
+              [disabled]="!trackGeometry()"
               aria-label="Replay lap scrubber"
               class="replay-range"
             />
@@ -65,6 +67,7 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
 
           <button
             type="button"
+            [disabled]="!trackGeometry()"
             (click)="toggleReplay()"
             class="replay-play"
             [attr.aria-pressed]="isStreaming()"
@@ -109,7 +112,7 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
           <section class="race-map bg-white border border-[#d5d2c8] rounded-md p-3 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="font-display text-lg font-bold uppercase text-[#111214]">
-                Circuit telemetry map · #{{ selectedDriver() }}
+                Circuit · {{ focus()?.name_acronym }}
               </h2>
               <div role="group" aria-label="Circuit overlays" class="circuit-overlays inline-flex flex-wrap border border-[#d5d2c8] rounded bg-[#eae8e1]">
                 <button
@@ -118,7 +121,7 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
                   [attr.aria-pressed]="trackMode() === 'cars'"
                   [class]="modeBtnClass('cars')"
                 >
-                  Live Cars
+                  Cars
                 </button>
                 <button
                   type="button"
@@ -139,6 +142,13 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
               </div>
             </div>
 
+            @if (focus(); as driver) {
+              <div class="focus-strip">
+                <strong [style.border-left-color]="driver.team_colour">P{{ driver.position }} · {{ driver.full_name }}</strong>
+                <span>{{ driver.last_lap_sec ? formatLap(driver.last_lap_sec) : '—' }} · {{ driver.compound }}</span>
+                <a routerLink="/telemetry" [queryParams]="{session: selectedSessionKey(), driver: driver.driver_number, lap: driver.lap_number}">Ask Engineer ↗</a>
+              </div>
+            }
             <app-track-map
               [geometry]="trackGeometry()"
               [cars]="snapshot()?.car_positions ?? []"
@@ -147,6 +157,7 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
               (driverSelected)="selectDriver($event)"
             />
 
+            <p class="text-xs text-[#52524e]">Historical OpenF1 replay · Positions estimated from timing gaps. Speed and braking show a reference trace.</p>
             @if (snapshot()?.weather; as w) {
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-[#eae8e1] text-xs font-mono-num">
                 <div class="bg-[#f9f8f5] border border-[#eae8e1] rounded px-2.5 py-1.5">
@@ -265,7 +276,10 @@ import { TrackMapComponent, TrackOverlayMode } from '../shared/track-map.compone
               </h2>
               <span class="text-xs font-mono-num text-[#52524e]">Lap {{ selectedLap() }} Interval Spread</span>
             </div>
-            <app-echart-panel [option]="gapChartOption()" [height]="215" />
+            @defer (on viewport) {
+              <app-echart-panel [option]="gapChartOption()" [height]="215" />
+            } @placeholder { <div style="height:215px" aria-busy="true"></div> }
+            @error { <p>Chart unavailable. Reload to try again.</p> }
           </div>
 
           <!-- Latest FIA Race Control Dispatch -->
@@ -307,6 +321,9 @@ export class RaceWallPageComponent implements OnInit, OnDestroy {
   readonly isStreaming = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
 
+  readonly focus = computed(() => this.snapshot()?.timing_rows.find(row => row.driver_number === this.selectedDriver()));
+  private request = 0;
+  private scrubTimer?: ReturnType<typeof setTimeout>;
   private activeStream: EventSource | null = null;
 
   readonly totalLaps = computed(() => {
@@ -387,7 +404,7 @@ export class RaceWallPageComponent implements OnInit, OnDestroy {
   async onLapScrub(lap: number): Promise<void> {
     this.stopStream();
     this.selectedLap.set(Number(lap));
-    await this.refreshTimingOnly();
+    this.scrubTimer = setTimeout(() => void this.refreshTimingOnly(), 140);
   }
 
   selectDriver(driverNum: number): void {
@@ -399,6 +416,8 @@ export class RaceWallPageComponent implements OnInit, OnDestroy {
       this.stopStream();
       return;
     }
+    this.stopStream();
+    const id = this.request;
     this.isStreaming.set(true);
     const start = this.selectedLap() >= this.totalLaps() ? 1 : this.selectedLap();
     this.activeStream = this.api.openReplayStream(
@@ -406,14 +425,17 @@ export class RaceWallPageComponent implements OnInit, OnDestroy {
       start,
       5,
       (snap) => {
+        if (id !== this.request) return;
         this.selectedLap.set(snap.lap_number);
         this.snapshot.set(snap);
       },
-      () => this.isStreaming.set(false),
+      () => { if (id === this.request) this.isStreaming.set(false); },
     );
   }
 
   private stopStream(): void {
+    ++this.request;
+    clearTimeout(this.scrubTimer);
     if (this.activeStream) {
       this.activeStream.close();
       this.activeStream = null;
@@ -422,27 +444,35 @@ export class RaceWallPageComponent implements OnInit, OnDestroy {
   }
 
   private async loadSessionGeometryAndTiming(): Promise<void> {
+    const id = ++this.request;
     this.errorMessage.set(null);
+    this.trackGeometry.set(null);
+    this.snapshot.set(null);
     try {
       const [geom, snap] = await Promise.all([
         this.api.getTrack(this.selectedSessionKey()),
         this.api.getTiming(this.selectedSessionKey(), this.selectedLap()),
       ]);
+      if (id !== this.request) return;
       this.trackGeometry.set(geom);
       this.snapshot.set(snap);
       if (snap.timing_rows.length > 0) {
         this.selectedDriver.set(snap.timing_rows[0].driver_number);
       }
     } catch {
+      if (id !== this.request) return;
       this.errorMessage.set('Failed to fetch circuit geometry and race timing snapshot.');
     }
   }
 
   private async refreshTimingOnly(): Promise<void> {
+    const id = ++this.request;
+    this.errorMessage.set(null);
     try {
       const snap = await this.api.getTiming(this.selectedSessionKey(), this.selectedLap());
-      this.snapshot.set(snap);
+      if (id === this.request) this.snapshot.set(snap);
     } catch {
+      if (id !== this.request) return;
       this.errorMessage.set('Failed to update timing snapshot for selected lap.');
     }
   }

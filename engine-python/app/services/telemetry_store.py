@@ -472,10 +472,10 @@ class TelemetryStoreService:
                 try:
                     client = OpenF1Client(
                         base_url=self.settings.openf1_base_url,
-                        timeout_sec=self.settings.http_timeout_sec,
+                        timeout_sec=min(self.settings.http_timeout_sec, 2.5),
                     )
-                    car_pts = client.get_sync("car_data", raw_query=raw_q)
-                    loc_pts = client.get_sync("location", raw_query=raw_q)
+                    car_pts = client.get_sync("car_data", raw_query=raw_q, attempts=1)
+                    loc_pts = client.get_sync("location", raw_query=raw_q, attempts=1) if car_pts else []
                     aligned = align_lap_telemetry(
                         session_key, driver_number, lap_number, dur, car_pts, loc_pts, track_length_m
                     )
@@ -489,15 +489,8 @@ class TelemetryStoreService:
                 except Exception:
                     pass
 
-        # Graceful offline fallback: reuse closest pre-ingested lap for that driver & scale to lap_duration
-        alt = self._telem_df.filter(
-            (pl.col("session_key") == session_key) & (pl.col("driver_number") == driver_number)
-        )
-        if alt.height == 0:
-            alt = self._telem_df.filter(pl.col("session_key") == session_key)
-        first_lap = int(alt["lap_number"][0])
-        base_rows = alt.filter(pl.col("lap_number") == first_lap).sort("distance_norm").to_dicts()
-        return base_rows, "synthetic_fallback"
+        # Never relabel a different driver's trace or a different lap.
+        return [], "timing_only"
 
     def get_telemetry_overlay(
         self, session_key: int, driver_a: int, driver_b: int, lap_number: int
@@ -578,7 +571,9 @@ class TelemetryStoreService:
             & (pl.col("lap_number") == lap_number)
         ).to_dicts()
 
-        effective_src = src_a if src_a == src_b else ("openf1_live" if "openf1_live" in (src_a, src_b) else src_a)
+        effective_src = "timing_only" if not samples else (
+            src_a if src_a == src_b else ("openf1_live" if "openf1_live" in (src_a, src_b) else "redis_cache")
+        )
         lap_time_a = (
             round(float(lap_a_row[0]["lap_duration"]), 3)
             if (lap_a_row and lap_a_row[0].get("lap_duration"))

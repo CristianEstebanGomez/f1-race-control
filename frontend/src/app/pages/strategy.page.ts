@@ -50,7 +50,7 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
                 type="number"
                 step="0.2"
                 [ngModel]="baseLapSec()"
-                (ngModelChange)="baseLapSec.set($event)"
+                (ngModelChange)="baseLapSec.set($event); invalidate()"
                 class="mt-1 w-full bg-[#f9f8f5] border border-[#d5d2c8] rounded px-2 py-1 font-mono-num text-sm text-[#111214]"
               />
             </label>
@@ -60,7 +60,7 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
                 type="number"
                 step="0.5"
                 [ngModel]="pitLossSec()"
-                (ngModelChange)="pitLossSec.set($event)"
+                (ngModelChange)="pitLossSec.set($event); invalidate()"
                 class="mt-1 w-full bg-[#f9f8f5] border border-[#d5d2c8] rounded px-2 py-1 font-mono-num text-sm text-[#111214]"
               />
             </label>
@@ -69,7 +69,7 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
               <input
                 type="number"
                 [ngModel]="totalLaps()"
-                (ngModelChange)="totalLaps.set($event)"
+                (ngModelChange)="totalLaps.set($event); invalidate()"
                 class="mt-1 w-full bg-[#f9f8f5] border border-[#d5d2c8] rounded px-2 py-1 font-mono-num text-sm text-[#111214]"
               />
             </label>
@@ -125,7 +125,7 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
                   <input
                     type="number"
                     min="3"
-                    max="70"
+                    max="78"
                     [ngModel]="st.laps"
                     (ngModelChange)="updateStint($index, st.compound, $event)"
                     class="w-full bg-white border border-[#d5d2c8] rounded px-2 py-1 font-mono-num text-xs"
@@ -174,18 +174,18 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
         <section class="lg:col-span-5 bg-white border border-[#d5d2c8] rounded-md p-4 space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="font-display text-lg font-bold uppercase text-[#111214]">
-              Pit-Wall Presets (PostgreSQL)
+              Saved strategies
             </h2>
             @if (!api.demoToken()) {
               <button
                 type="button"
-                (click)="api.ensureDemoAuth()"
+                (click)="signIn()"
                 class="px-2.5 py-1 rounded text-xs font-semibold bg-[#111214] text-white hover:bg-[#dc0000] cursor-pointer"
               >
-                Sign In Demo JWT
+                Engineer login
               </button>
             } @else {
-              <span class="text-xs font-mono-num font-semibold text-[#15803d]">JWT Ready</span>
+              <span class="text-xs font-mono-num font-semibold text-[#15803d]">Signed in</span>
             }
           </div>
 
@@ -204,11 +204,11 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
             ></textarea>
             <button
               type="button"
-              (click)="saveCurrentStrategy()"
+              (click)="restricted(saveCurrentStrategy())"
               [disabled]="!simResult() || !newTitle.trim()"
               class="w-full px-3 py-1.5 rounded text-xs font-semibold bg-[#0f4c81] text-white hover:bg-[#0c3b64] disabled:opacity-40 cursor-pointer"
             >
-              Save Strategy Preset (JWT)
+              Save Strategy Preset
             </button>
             @if (statusMessage()) {
               <p class="text-xs font-semibold text-[#15803d]">{{ statusMessage() }}</p>
@@ -222,7 +222,7 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
                   <div class="font-semibold text-xs text-[#111214]">{{ item.title }}</div>
                   <button
                     type="button"
-                    (click)="deletePreset(item.id)"
+                    (click)="restricted(deletePreset(item.id))"
                     class="text-[11px] font-semibold text-[#dc2626] hover:underline shrink-0 cursor-pointer"
                   >
                     Delete
@@ -241,7 +241,10 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
         </section>
       </div>
 
-      <app-race-engineer-console mode="strategy" [sessionKey]="sessionKey()" [stints]="stints()" />
+      @if (simResult()) {
+        <app-race-engineer-console mode="strategy" [sessionKey]="sessionKey()" [stints]="stints()"
+          [totalLaps]="totalLaps()" [baseLap]="baseLapSec()" [pitLoss]="pitLossSec()" />
+      }
 
       <!-- Historical Stint Matrix -->
       <section class="bg-white border border-[#d5d2c8] rounded-md p-4">
@@ -343,18 +346,19 @@ export class StrategyPageComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    void this.init();
+    void this.init().catch(() => this.statusMessage.set('Session unavailable. Please retry.'));
   }
 
   private async init(): Promise<void> {
     const list = await this.api.listSessions();
     this.sessions.set(list);
     await this.onSessionChange(9472);
-    await this.refreshPresets();
+    if (this.api.demoToken()) await this.refreshPresets();
   }
 
   async onSessionChange(sk: number): Promise<void> {
     const key = Number(sk);
+    this.invalidate();
     this.sessionKey.set(key);
     const found = this.sessions().find((x) => x.session_key === key);
     if (found) {
@@ -381,27 +385,58 @@ export class StrategyPageComponent implements OnInit {
         ]);
       }
     }
-    const [st] = await Promise.all([this.api.getStints(key), this.runSimulation()]);
+    const [st] = await Promise.all([this.api.getStints(key).catch(() => null), this.runSimulation()]);
+    if (!st) { this.statusMessage.set('Historical stint data unavailable.'); return; }
+    if (key !== this.sessionKey()) return;
     this.historicalStints.set(st.stints);
     this.stintTotalLaps.set(st.total_laps);
   }
 
   addStint(): void {
     if (this.stints().length >= 4) return;
+    this.invalidate();
     this.stints.set([...this.stints(), { compound: 'MEDIUM', laps: 15 }]);
   }
 
   removeStint(idx: number): void {
+    this.invalidate();
     this.stints.set(this.stints().filter((_, i) => i !== idx));
   }
 
   updateStint(idx: number, compound: PlannedStintInput['compound'], laps: number): void {
+    this.invalidate();
     const next = [...this.stints()];
-    next[idx] = { compound, laps: Number(laps) || 10 };
+    next[idx] = { compound, laps: Number(laps) };
     this.stints.set(next);
   }
 
+  private version = 0;
+
+  invalidate(): void {
+    this.version++;
+    this.simResult.set(null);
+    this.statusMessage.set('Run the simulation to update this plan.');
+  }
+
+  async signIn(): Promise<void> {
+    try {
+      await this.api.ensureDemoAuth();
+      await this.refreshPresets();
+    } catch { window.location.assign('/_preview/login'); }
+  }
+
   async runSimulation(): Promise<void> {
+    const id = ++this.version;
+    if (!Number.isInteger(this.totalLaps()) || this.totalLaps() < 15 || this.totalLaps() > 80 ||
+        this.baseLapSec() < 60 || this.baseLapSec() > 135 || this.pitLossSec() < 14 || this.pitLossSec() > 35 ||
+        this.stints().some(s => !Number.isInteger(s.laps) || s.laps < 3 || s.laps > 78) ||
+        this.stints().reduce((n,s) => n+s.laps,0) !== this.totalLaps()) {
+      this.simResult.set(null);
+      this.statusMessage.set('Check lap time (60–135 s), pit loss (14–35 s) and distance (15–80 laps). Stints must total the race distance.');
+      return;
+    }
+    this.statusMessage.set(null);
+    try {
     const res = await this.api.simulateStrategy({
       session_key: this.sessionKey(),
       driver_number: 1,
@@ -411,11 +446,18 @@ export class StrategyPageComponent implements OnInit {
       fuel_burn_gain_per_lap: 0.055,
       stints: this.stints(),
     });
-    this.simResult.set(res);
+      if (id === this.version) this.simResult.set(res);
+    } catch {
+      if (id === this.version) this.statusMessage.set('Simulation unavailable. Check your plan and retry.');
+    }
   }
 
   async refreshPresets(): Promise<void> {
     this.savedStrategies.set(await this.api.listSavedStrategies());
+  }
+
+  restricted(task: Promise<void>): void {
+    void task.catch(() => this.statusMessage.set('Engineer access required. Sign in to manage saved strategies.'));
   }
 
   async saveCurrentStrategy(): Promise<void> {
@@ -435,7 +477,7 @@ export class StrategyPageComponent implements OnInit {
     });
     this.newTitle = '';
     this.newNotes = '';
-    this.statusMessage.set('Saved preset to PostgreSQL.');
+    this.statusMessage.set('Strategy saved.');
     await this.refreshPresets();
   }
 

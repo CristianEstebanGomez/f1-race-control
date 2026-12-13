@@ -17,7 +17,7 @@ function attachErrorCollectors(page: Page): string[] {
 }
 
 test.describe('F1 Race Control — Intense End-to-End & AI Verification', () => {
-  test('1. Race Wall timing tower, circuit tracker & 8x SSE replay', async ({ page }) => {
+  test('1. Race Wall timing tower, circuit tracker & 5x SSE replay', async ({ page }) => {
     const errors = attachErrorCollectors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
@@ -27,7 +27,7 @@ test.describe('F1 Race Control — Intense End-to-End & AI Verification', () => 
 
     const replayBtn = page.getByRole('button', { name: /Replay/i });
     await replayBtn.click();
-    await page.waitForTimeout(1_500);
+    await expect.poll(async () => page.getByLabel('Replay lap scrubber').inputValue(), { timeout: 12000 }).not.toBe('18');
     await replayBtn.click();
 
     await page.getByLabel('Select Grand Prix session').selectOption({ index: 1 });
@@ -37,6 +37,43 @@ test.describe('F1 Race Control — Intense End-to-End & AI Verification', () => 
 
     await page.screenshot({ path: test.info().outputPath('racewall.png'), fullPage: false });
     expect(errors).toEqual([]);
+  });
+
+  test('Circuit layers, selected driver and linked engineer session', async ({page}) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Follow ALO' }).click();
+    await expect(page.locator('.focus-strip')).toContainText(/Alonso/i);
+    await page.getByRole('button', {name:'3D circuit'}).click();
+    const available = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    if (available) {
+      await page.getByRole('button', {name:'Rotate right'}).click();
+      await expect(page.getByLabel('Three-dimensional circuit')).toBeVisible();
+      await page.getByRole('button', {name:'Speed Heatmap'}).click();
+      await page.getByRole('button', {name:'Brake Zones'}).click();
+      await page.getByRole('button', {name:'2D map'}).click();
+    } else {
+      await expect(page.getByText(/3D is unavailable/)).toBeVisible();
+    }
+    await expect(page.getByLabel('Circuit positions')).toBeVisible();
+    await page.getByRole('link', {name:/Ask Engineer/}).click();
+    await expect(page.getByLabel('Driver A', {exact:true}).locator('option:checked')).toContainText('ALO');
+    await expect(page.getByRole('spinbutton')).toHaveValue('18');
+  });
+
+  test('2D fallback works on a mobile browser without WebGL', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.addInitScript(() => {
+      const proto = HTMLCanvasElement.prototype;
+      proto.getContext = new Proxy(proto.getContext, {
+        apply: (original, that, args) => args[0] === 'webgl2' ? null : Reflect.apply(original, that, args),
+      });
+    });
+    await page.goto('/');
+    await page.getByRole('button', {name:'3D circuit'}).click();
+    await expect(page.getByText(/3D is unavailable/)).toBeVisible();
+    await page.getByRole('button', {name:'Follow ALO'}).click();
+    await expect(page.locator('.focus-strip')).toContainText(/Alonso/i);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
   test('2. Telemetry Overlay & AI Race Engineer radio console + BYOK + clipboard', async ({ page }) => {
@@ -65,6 +102,7 @@ test.describe('F1 Race Control — Intense End-to-End & AI Verification', () => 
     expect(await answer.json()).toMatchObject({
       source: 'deterministic_telemetry_engineer',
       fallback_reason: 'key_missing',
+      key_metrics: expect.arrayContaining([expect.stringMatching(/ALO.*L5.*S1/)]),
     });
     await expect(page.getByText('No model key is configured.', { exact: false })).toBeVisible();
     await expect(page.getByText(/Cue:/)).toBeVisible({ timeout: 10_000 });

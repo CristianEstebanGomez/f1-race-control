@@ -34,14 +34,14 @@ class OpenF1Client:
         self._min_interval_sec = 0.42  # <= ~2.4 req/s to stay below community limit
 
     def get_sync(
-        self, endpoint: str, params: dict[str, Any] | None = None, raw_query: str | None = None
+        self, endpoint: str, params: dict[str, Any] | None = None, raw_query: str | None = None, *, attempts: int = 3
     ) -> list[dict[str, Any]]:
         ep = endpoint.lstrip("/")
         target = validate_openf1_url(f"{self.base_url}/{ep}")
         if raw_query:
             target = f"{target}?{raw_query}"
 
-        for attempt in range(3):
+        for attempt in range(attempts):
             elapsed = time.monotonic() - self._last_req_ts
             if elapsed < self._min_interval_sec:
                 time.sleep(self._min_interval_sec - elapsed)
@@ -50,7 +50,8 @@ class OpenF1Client:
             with httpx.Client(timeout=self.timeout_sec, follow_redirects=False) as client:
                 resp = client.get(target, params=None if raw_query else params)
                 if resp.status_code == 429:
-                    time.sleep(1.5 * (attempt + 1))
+                    if attempt + 1 < attempts:
+                        time.sleep(1.5 * (attempt + 1))
                     continue
                 resp.raise_for_status()
                 payload = resp.json()

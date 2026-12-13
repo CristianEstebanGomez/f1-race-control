@@ -1,3 +1,4 @@
+import { ActivatedRoute } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -19,7 +20,7 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
             Head-to-Head Distance Telemetry Overlay
           </h1>
           <p class="text-xs text-[#52524e]">
-            3.7 Hz OpenF1 car telemetry resampled across exact circuit distance (0 – {{ overlay()?.track_length_m ?? 5412 }}m)
+            Recorded OpenF1 laps · Compare speed, throttle and braking by distance.
           </p>
         </div>
 
@@ -62,15 +63,16 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
             <input
               type="number"
               min="1"
-              max="78"
+              [max]="maxLap()"
               [ngModel]="lapNumber()"
-              (ngModelChange)="lapNumber.set($event)"
+              (ngModelChange)="editLap($event)"
               class="w-12 bg-white border border-[#d5d2c8] rounded px-1.5 py-0.5 font-mono-num text-xs"
             />
           </label>
 
           <button
             type="button"
+            [disabled]="loading()"
             (click)="loadTelemetry()"
             class="px-3 py-1.5 rounded text-xs font-semibold bg-[#dc0000] text-white hover:bg-[#b80000] cursor-pointer"
           >
@@ -79,6 +81,8 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
         </div>
       </section>
 
+      @if (loading()) { <p role="status">Loading recorded lap…</p> }
+      @if (message()) { <p role="status" class="rounded bg-amber-50 p-3 text-sm text-amber-950">{{ message() }}</p> }
       @if (overlay(); as o) {
         <!-- Driver Head-to-Head Summary Strip -->
         <section class="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -110,9 +114,9 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
 
           <div class="bg-[#eae8e1] border border-[#d5d2c8] rounded-md p-3 flex items-center justify-between">
             <div>
-              <div class="text-xs font-semibold text-[#52524e] uppercase">Signal Pipeline</div>
+              <div class="text-xs font-semibold text-[#52524e] uppercase">Recorded channels</div>
               <div class="font-display text-xl font-bold text-[#111214]">{{ o.samples.length }} Distance Bins</div>
-              <div class="text-xs font-mono-num text-[#52524e]">Source: {{ o.source }} · {{ o.compute_ms }}ms</div>
+              <div class="text-xs font-mono-num text-[#52524e]">{{ o.source === 'timing_only' ? 'OpenF1 lap times' : 'OpenF1 · distance aligned' }}</div>
             </div>
             <span class="px-2 py-1 bg-white border border-[#d5d2c8] rounded font-mono-num text-xs font-bold">
               {{ o.braking_zones.length }} Brake Zones
@@ -120,6 +124,7 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
           </div>
         </section>
 
+        @if (o.samples.length) {
         <!-- Speed & Delta Trace -->
         <section class="bg-white border border-[#d5d2c8] rounded-md p-3">
           <h2 class="font-display text-base font-bold uppercase text-[#111214] mb-1">
@@ -131,7 +136,7 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
         <!-- Throttle & Brake Channels -->
         <section class="bg-white border border-[#d5d2c8] rounded-md p-3">
           <h2 class="font-display text-base font-bold uppercase text-[#111214] mb-1">
-            Throttle (%) &amp; Braking Pressure (%) Overlay
+            Throttle (%) &amp; Brake signal (%) Overlay
           </h2>
           <app-echart-panel [option]="throttleBrakeOption()" [height]="220" />
         </section>
@@ -178,8 +183,12 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
             </table>
           </div>
         </section>
-      }
-
+        } @else {
+          <div class="p-3 bg-[#fff7e2] text-sm text-[#583512]" role="status">
+            Lap timing only. Paired car channels are unavailable for this selection.
+            <button type="button" class="underline font-semibold" (click)="onSessionChange(sessionKey())">Load recorded comparison</button>
+          </div>
+        }
       <app-race-engineer-console
         mode="telemetry"
         [sessionKey]="sessionKey()"
@@ -187,12 +196,18 @@ import { RaceEngineerConsoleComponent } from '../shared/race-engineer-console.co
         [driverB]="driverB()"
         [lapNumber]="lapNumber()"
       />
+      }
     </div>
   `,
 })
 export class TelemetryPageComponent implements OnInit {
   private readonly api = inject(F1ApiService);
 
+  private readonly route = inject(ActivatedRoute);
+  private version = 0;
+  readonly loading = signal(false);
+  readonly message = signal('');
+  readonly maxLap = computed(() => this.sessions().find(s => s.session_key === this.sessionKey())?.total_laps ?? 78);
   readonly sessions = signal<SessionSummary[]>([]);
   readonly drivers = signal<DriverInfo[]>([]);
   readonly sessionKey = signal<number>(9472);
@@ -306,6 +321,13 @@ export class TelemetryPageComponent implements OnInit {
           itemStyle: { color: '#dc0000' },
           data: o.samples.map((s) => s.brake_a),
         },
+        {
+          name: o.driver_b.name_acronym + ' Brake',
+          type: 'line',
+          showSymbol: false,
+          lineStyle: {width: 1.8, type: 'dashed', color: '#0f4c81'},
+          data: o.samples.map(s => s.brake_b),
+        },
       ],
     };
   });
@@ -315,15 +337,30 @@ export class TelemetryPageComponent implements OnInit {
   }
 
   private async init(): Promise<void> {
-    const sessList = await this.api.listSessions();
-    this.sessions.set(sessList);
-    await this.onSessionChange(9472);
+    try {
+      const sessions = await this.api.listSessions();
+      this.sessions.set(sessions);
+      const query = this.route.snapshot.queryParamMap;
+      const key = Number(query.get('session'));
+      await this.onSessionChange(sessions.some(s => s.session_key === key) ? key : 9472, true);
+    } catch { this.message.set('Could not load sessions. Reload to try again.'); }
   }
 
-  async onSessionChange(sk: number): Promise<void> {
+  async onSessionChange(sk: number, initial = false): Promise<void> {
     const key = Number(sk);
     this.sessionKey.set(key);
-    const drvs = await this.api.getDrivers(key);
+    const id = ++this.version;
+    this.drivers.set([]);
+    this.overlay.set(null);
+    this.loading.set(true);
+    this.message.set('');
+    const drvs = await this.api.getDrivers(key).catch(() => []);
+    if (id !== this.version) return;
+    if (!drvs.length) {
+      this.message.set('Driver list unavailable. Try another session.');
+      this.loading.set(false);
+      return;
+    }
     this.drivers.set(drvs);
     if (key === 9523) {
       this.driverA.set(16);
@@ -338,16 +375,49 @@ export class TelemetryPageComponent implements OnInit {
       this.driverB.set(16);
       this.lapNumber.set(5);
     }
+    if (initial) {
+      const query = this.route.snapshot.queryParamMap;
+      const number = Number(query.get('driver'));
+      const lap = Number(query.get('lap'));
+      if (drvs.some(d => d.driver_number === number)) {
+        if (number === this.driverB()) this.driverB.set(this.driverA());
+        this.driverA.set(number);
+      }
+      if (Number.isInteger(lap) && lap >= 1 && lap <= this.maxLap()) this.lapNumber.set(lap);
+    }
     await this.loadTelemetry();
   }
 
+  editLap(value: number): void {
+    this.version++;
+    this.loading.set(false);
+    this.overlay.set(null);
+    this.lapNumber.set(value);
+    this.message.set('Press Compare Channels to load this lap.');
+  }
+
   async loadTelemetry(): Promise<void> {
-    const res = await this.api.getTelemetry(
-      this.sessionKey(),
-      Number(this.driverA()),
-      Number(this.driverB()),
-      Number(this.lapNumber()),
-    );
-    this.overlay.set(res);
+    const id = ++this.version;
+    this.overlay.set(null);
+    this.loading.set(false);
+    const lap = this.lapNumber();
+    if (!Number.isInteger(lap) || lap < 1 || lap > this.maxLap()) {
+      this.message.set('Choose a lap between 1 and ' + this.maxLap() + '.');
+      return;
+    }
+    if (this.driverA() === this.driverB()) {
+      this.message.set('Select two different drivers.');
+      return;
+    }
+    this.message.set('');
+    this.loading.set(true);
+    try {
+      const res = await this.api.getTelemetry(this.sessionKey(),this.driverA(),this.driverB(),lap);
+      if (id === this.version) this.overlay.set(res);
+    } catch {
+      if (id === this.version) this.message.set('Could not load lap data. Choose another lap or retry.');
+    } finally {
+      if (id === this.version) this.loading.set(false);
+    }
   }
 }

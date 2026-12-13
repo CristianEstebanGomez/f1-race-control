@@ -1,4 +1,4 @@
-# F1 Race Control — Telemetry Replay, Live Timing & Pit Strategy Studio
+# F1 Race Control — OpenF1 Replay, 3D Circuits & Pit Strategy
 
 **[Open the live app ↗](https://f1-race-control.34-175-61-238.sslip.io/)**
 
@@ -8,11 +8,24 @@ Replay a Formula 1 session, compare two drivers on the same lap and simulate a p
 
 ## What to try
 
-Start a race replay, select a driver in the timing tower, then open Telemetry to compare braking points. Session data comes from historical OpenF1 recordings.
+1. Select **ALO** on the timing tower, click **3D circuit** and rotate the circuit. Press Play to advance the replay.
+2. Follow **Ask Engineer** to carry the session, driver and lap into the analysis. Try “¿Cómo va Alonso en esta vuelta?”.
+3. For paired speed and braking traces, open [Telemetry](https://f1-race-control.34-175-61-238.sslip.io/telemetry). Try Bahrain lap 5 (VER/LEC), Monaco lap 12 (LEC/PIA) or Silverstone lap 18 (HAM/VER).
+4. [Simulate a strategy](https://f1-race-control.34-175-61-238.sslip.io/strategy). The stint lengths must add up to the race distance. Saving changes requires engineer access.
+
+### What the data means
+
+The bundled OpenF1 archive covers three 2024 races, 3,328 lap records and 6,400 distance-aligned samples across 32 driver/lap pairs. These replays are historical. The timing tower reconstructs order from lap times. Car positions are estimated from gaps and projected onto the recorded track. The raised track is a schematic view, with a reference lap for speed and braking. The strategy model uses assumptions, so its outputs are projections.
+
+For unbundled laps, hybrid mode can request OpenF1 channels. When a pair is unavailable, the UI keeps recorded lap times and omits the traces. The engineer can use recorded splits for a named driver even when that driver is outside the comparison. The app labels local summaries separately from remote model responses.
+
+### Rendering budget
+
+The default map uses Canvas. The optional Three.js module loads on demand. It batches cars as instances, caps the WebGL buffer at 850,000 pixels and draws on changes only. Offscreen and hidden tabs skip rendering. Browsers without WebGL 2 keep the interactive 2D map.
 
 ## How it works
 
-**Angular and Canvas** draw the circuit and cars. **Spring Boot** delivers replay updates over Server-Sent Events and exposes the REST and GraphQL APIs. **FastAPI, Polars and NumPy** align telemetry by distance and run strategy calculations. **PostgreSQL** stores presets and **Redis** supports caching and rate limits. The Race Engineer supports OpenRouter and Cerebras.
+**Angular, Canvas and Three.js** draw the circuit and cars. **Spring Boot** delivers replay updates over Server-Sent Events and exposes the REST and GraphQL APIs. **FastAPI, Polars and NumPy** align telemetry by distance and run strategy calculations. **PostgreSQL** stores presets and **Redis** supports caching and rate limits. The Race Engineer supports OpenRouter and Cerebras.
 
 [Run locally](#quickstart) · [Production deployment](docs/release.md)
 
@@ -41,10 +54,10 @@ See [Functional Spec](docs/SPEC.md), [Architecture & ADRs](docs/architecture.md)
 
 ## Key Capabilities
 
-- **Pit-Wall Race Replay & Timing Tower (`/race-wall`)**: Interactive HTML5 Canvas track map built from real OpenF1 `(x, y)` coordinates with 3 views (`Live Cars`, `Speed Heatmap`, `Brake Zones`), animated lap scrubber + hardened SSE replay (`SseEmitter(0L)` + `3600s` Nginx upstream), sector highlights (`Purple` / `Green`), Pirelli tyre compound ages, and live FIA flags.
+- **Pit-Wall Race Replay & Timing Tower (`/race-wall`)**: Interactive HTML5 Canvas track map built from real OpenF1 `(x, y)` coordinates with 3 views (`Cars`, `Speed Heatmap`, `Brake Zones`), animated lap scrubber + hardened SSE replay (`SseEmitter(0L)` + `3600s` Nginx upstream), sector highlights (`Purple` / `Green`), Pirelli tyre compound ages, and historical flags.
 - **Distance-Aligned 2-Driver Telemetry (`/telemetry`)**: Synchronizes `3.7 Hz` Speed, Throttle, Brake, Gear, RPM, and computed Time Delta (`Δt s`) along exact circuit distance (`0–5412m`) + automated braking-zone comparison.
 - **Box, Box! AI Race Engineer (`POST /api/v1/ai/race-engineer`)**: Context-aware Pit-Wall Radio console integrated into Telemetry, Strategy, and Stewards views with quick prompt chips, real Polars metrics grounding, optional OpenRouter `:free` / BYOK key forwarding (`X-OpenRouter-Key`), Redis daily rate quotas, and safe clipboard export.
-- **Pit-Stop & Tire Degradation Strategy Simulator (`/strategy`)**: Historical stint timelines + fuel-corrected Pirelli degradation model computing total race time, undercut window gain, and Demo JWT PostgreSQL preset persistence.
+- **Pit-Stop & Tire Degradation Strategy Simulator (`/strategy`)**: Historical stint timelines + fuel-corrected illustrative tyre degradation model computing total race time, undercut window gain, and Demo JWT PostgreSQL preset persistence.
 - **Stewards, Weather & SSRF-Pinned OpenF1 Sync (`/stewards`)**: Real FIA Race Control logs, circuit temperatures/wind curves, CSV export (`CWE-1236` hardened), and on-demand historical OpenF1 sync pinned strictly to `https://api.openf1.org/v1/`.
 - **Verified Load Benchmark**: [`docs/benchmarks/f1-telemetry-vs-graphql.md`](docs/benchmarks/f1-telemetry-vs-graphql.md) (`100.00%` pass across 690 requests, `p(95) = 93.66 ms`).
 

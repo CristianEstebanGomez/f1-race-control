@@ -255,6 +255,9 @@ export interface RaceEngineerInput {
   lap_number: number;
   question?: string;
   stints?: PlannedStintInput[];
+  total_laps?: number;
+  base_lap_sec?: number;
+  pit_loss_sec?: number;
   byok_model?: string;
 }
 

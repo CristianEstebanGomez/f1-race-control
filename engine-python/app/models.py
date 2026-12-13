@@ -151,7 +151,7 @@ class TelemetryOverlayResponse(BaseModel):
     lap_time_a: float | None = None
     lap_time_b: float | None = None
     track_length_m: int
-    source: Literal["local_parquet", "openf1_live", "redis_cache", "synthetic_fallback"]
+    source: Literal["local_parquet", "openf1_live", "redis_cache", "timing_only"]
     compute_ms: float
     samples: list[TelemetryTracePoint]
     braking_zones: list[BrakingZoneSummary]
@@ -234,6 +234,9 @@ class RaceEngineerRequest(BaseModel):
     lap_number: int = Field(default=5, ge=1, le=90)
     question: str | None = Field(default=None, max_length=400)
     stints: list[PlannedStint] | None = None
+    total_laps: int | None = Field(default=None, ge=15, le=80)
+    base_lap_sec: float | None = Field(default=None, ge=60, le=135)
+    pit_loss_sec: float | None = Field(default=None, ge=14, le=35)
     byok_api_key: str | None = None
     byok_model: str | None = None
 

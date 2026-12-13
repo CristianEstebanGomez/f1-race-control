@@ -91,6 +91,9 @@ public final class ApiDtos {
             @Min(1) @Max(90) @JsonProperty("lap_number") int lapNumber,
             @Size(max = 400) String question,
             @Size(max = 4) @Valid List<PlannedStintRequest> stints,
+            @Min(15) @Max(80) @JsonProperty("total_laps") Integer totalLaps,
+            @Min(60) @Max(135) @JsonProperty("base_lap_sec") Double baseLapSec,
+            @Min(14) @Max(35) @JsonProperty("pit_loss_sec") Double pitLossSec,
             @Size(max = 120) @JsonProperty("byok_model") String byokModel
     ) {}
 }

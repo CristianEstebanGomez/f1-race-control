@@ -8,7 +8,7 @@ const PROMPT_PRESETS: Record<'telemetry' | 'strategy' | 'stewards', string[]> = 
   telemetry: [
     'Where is Driver A losing apex speed?',
     'Compare full-throttle duty & corner exits',
-    'Should we trim front wing balance?',
+    '¿Cómo va Alonso en esta vuelta?',
   ],
   strategy: [
     'Evaluate undercut window vs 1-stop',
@@ -107,7 +107,7 @@ const FALLBACK_MESSAGES = {
           maxlength="400"
           placeholder="Ask your Race Engineer about braking apex, undercut timing, tyre cliff, or FIA risks..."
           aria-label="Race Engineer question"
-          class="flex-1 bg-[#f9f8f5] border border-[#d5d2c8] rounded px-3 py-1.5 text-xs text-[#111214]"
+          class="min-w-0 flex-1 bg-[#f9f8f5] border border-[#d5d2c8] rounded px-3 py-1.5 text-xs text-[#111214]"
         />
         <button
           type="button"
@@ -155,7 +155,8 @@ const FALLBACK_MESSAGES = {
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
             <div class="lg:col-span-8 space-y-1.5">
               <h3 class="font-display text-base font-bold text-[#111214] uppercase">{{ b.headline }}</h3>
-              <p class="text-xs text-[#111214] leading-relaxed">{{ b.analysis }}</p>
+              <span class="text-xs font-semibold text-[#52524e]">{{ b.source === 'deterministic_telemetry_engineer' ? 'Local analysis' : b.source === 'cerebras' ? 'Cerebras' : 'OpenRouter' }}</span>
+              <p data-testid="engineer-analysis" class="text-sm text-[#111214] leading-relaxed">{{ b.analysis }}</p>
             </div>
             <div class="lg:col-span-4 space-y-2">
               <div class="flex flex-wrap gap-1.5">
@@ -185,6 +186,9 @@ export class RaceEngineerConsoleComponent implements OnInit, OnChanges {
   readonly driverA = input<number>(1);
   readonly driverB = input<number>(16);
   readonly lapNumber = input<number>(5);
+  readonly totalLaps = input<number>();
+  readonly pitLoss = input<number>();
+  readonly baseLap = input<number>();
   readonly stints = input<PlannedStintInput[] | undefined>(undefined);
 
   readonly brief = signal<RaceEngineerResponse | null>(null);
@@ -211,7 +215,7 @@ export class RaceEngineerConsoleComponent implements OnInit, OnChanges {
       changes['driverA'] ||
       changes['driverB'] ||
       changes['lapNumber'] ||
-      changes['stints']
+      changes['stints'] || changes['totalLaps'] || changes['pitLoss'] || changes['baseLap']
     ) {
       if (!changes['sessionKey']?.firstChange) {
         void this.runEngineer();
@@ -230,7 +234,7 @@ export class RaceEngineerConsoleComponent implements OnInit, OnChanges {
 
   askQuestion(): void {
     const question = this.questionText.trim();
-    if (question) {
+    if (question && !this.loading()) {
       void this.runEngineer(question);
     }
   }
@@ -238,6 +242,7 @@ export class RaceEngineerConsoleComponent implements OnInit, OnChanges {
   private async runEngineer(question?: string): Promise<void> {
     const requestId = ++this.requestId;
     this.loading.set(true);
+    this.brief.set(null);
     this.errorMsg.set(null);
     try {
       const res = await this.api.adviseRaceEngineer({
@@ -248,6 +253,9 @@ export class RaceEngineerConsoleComponent implements OnInit, OnChanges {
         lap_number: Number(this.lapNumber()) || 5,
         question,
         stints: this.stints(),
+        total_laps: this.totalLaps(),
+        pit_loss_sec: this.pitLoss(),
+        base_lap_sec: this.baseLap(),
       });
       if (requestId === this.requestId) {
         this.brief.set(res);

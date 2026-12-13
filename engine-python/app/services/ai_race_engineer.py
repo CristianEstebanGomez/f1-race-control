@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import re
 import time
+import unicodedata
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -67,7 +69,14 @@ class AiRaceEngineerService:
 
     async def advise(self, req: RaceEngineerRequest, client_ip: str = "local") -> RaceEngineerResponse:
         t0 = time.perf_counter()
-        if req.mode == "telemetry":
+        evidence = self._named_driver_timing(req) if req.mode == "telemetry" and req.question else []
+        if evidence:
+            radio_call = f"PIT-WALL // L{req.lap_number} · {evidence[0].split(' · ')[0]}"
+            headline = f"OpenF1 · Lap {req.lap_number} · Driver timing"
+            analysis = " ".join(evidence)
+            metrics = evidence
+            action_cue = "Compare the recorded sectors. No unrecorded car channels are inferred."
+        elif req.mode == "telemetry":
             radio_call, headline, analysis, metrics, action_cue = self._analyze_telemetry(req)
         elif req.mode == "strategy":
             radio_call, headline, analysis, metrics, action_cue = self._analyze_strategy(req)
@@ -99,8 +108,10 @@ class AiRaceEngineerService:
             fallback_reason = "quota_exhausted"
         elif question:
             prompt = (
-                f"Mode={req.mode}. Radio={radio_call}. Summary={analysis} "
-                f"Metrics={metrics}. Engineer prompt: {question}. Respond in 2 crisp F1 pit-wall radio sentences."
+                f"2024 replay, lap {req.lap_number}. Mode={req.mode}. Radio={radio_call}. Summary={analysis} "
+                f"Metrics={metrics}. Answer this question in its own language: {question}. "
+                "Use only these observations. Include the lap time when available. "
+                "Do not infer setup, causes or missing speeds. Two short sentences."
             )
             llm, fallback_reason = await self._call_llm(endpoint, key, model, prompt)
             if llm:
@@ -119,15 +130,60 @@ class AiRaceEngineerService:
             fallback_reason=fallback_reason,
         )
 
+    def _named_driver_timing(self, req: RaceEngineerRequest) -> list[str]:
+        def normalize(text: str) -> str:
+            return "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c))
+
+        question = normalize(req.question or "")
+        tokens = set(re.findall(r"[a-z]+", question))
+        numbers = set(re.findall(r"#([0-9]+)", question))
+        matches = [
+            d for d in self.store.get_drivers(req.session_key)
+            if normalize(d.full_name).split()[-1] in tokens or d.name_acronym.lower() in tokens
+            or str(d.driver_number) in numbers
+        ]
+        if not matches:
+            return []
+        snapshot = self.store.get_timing_snapshot(req.session_key, req.lap_number)
+        by_number = {row.driver_number: row for row in snapshot.timing_rows}
+        evidence = []
+        for driver in matches[:4]:
+            row = by_number.get(driver.driver_number)
+            name = f"{driver.full_name} ({driver.name_acronym})"
+            if not row or row.lap_number != req.lap_number:
+                evidence.append(f"{name} · L{req.lap_number} · No recorded lap.")
+                continue
+            sectors = [row.sector_1_sec, row.sector_2_sec, row.sector_3_sec]
+            splits = " / ".join(f"{value:.3f}" if value else "—" for value in sectors)
+            lap = f"{row.last_lap_sec:.3f} s" if row.last_lap_sec else "—"
+            evidence.append(
+                f"{name} · L{req.lap_number} · {lap} · S1/S2/S3 (s) {splits} · {row.compound} · P{row.position} (est.)"
+            )
+        return evidence
+
     def _analyze_telemetry(self, req: RaceEngineerRequest) -> tuple[str, str, str, list[str], str]:
         ov = self.store.get_telemetry_overlay(req.session_key, req.driver_a, req.driver_b, req.lap_number)
         a_acr = ov.driver_a.name_acronym
         b_acr = ov.driver_b.name_acronym
+        if not ov.samples:
+            times = [
+                f"{label} · {time_sec:.3f} s" if time_sec else f"{label} · No recorded time"
+                for label, time_sec in [(a_acr, ov.lap_time_a), (b_acr, ov.lap_time_b)]
+            ]
+            return (
+                f"PIT-WALL // {a_acr} vs {b_acr} L{ov.lap_number}",
+                "OpenF1 · Lap timing only",
+                " · ".join(times) + ". No paired telemetry available for this lap.",
+                times + [f"Lap {ov.lap_number}"],
+                "Select a recorded pair for speed, throttle and braking.",
+            )
         top_a = max((int(s.speed_a) for s in ov.samples), default=300)
         top_b = max((int(s.speed_b) for s in ov.samples), default=300)
         full_th_a = round(sum(1 for s in ov.samples if s.throttle_a >= 95.0) * 100.0 / max(1, len(ov.samples)), 1)
         full_th_b = round(sum(1 for s in ov.samples if s.throttle_b >= 95.0) * 100.0 / max(1, len(ov.samples)), 1)
-        end_delta = round(ov.samples[-1].delta_sec, 3) if ov.samples else 0.0
+        end_delta = round(
+            ov.lap_time_b - ov.lap_time_a if ov.lap_time_a and ov.lap_time_b else ov.samples[-1].delta_sec, 3
+        )
 
         decisive = (
             max(ov.braking_zones, key=lambda z: abs(z.apex_delta_kmh))
@@ -150,11 +206,7 @@ class AiRaceEngineerService:
                 f"{b_acr} {top_b} km/h (full-throttle commitment {full_th_a}% vs {full_th_b}%). {zone_note}"
             )
         elif q_low and any(w in q_low for w in ("coach", "fix", "gain", "next lap", "improve")):
-            target = decisive.distance_m if decisive else 1200
-            analysis = (
-                f"Coaching directive for {b_acr if end_delta > 0 else a_acr}: brake 10-14m later into {target}m zone "
-                f"to pick up exit traction toward the next straight. Lap delta closes by ~0.18s; {zone_note}"
-            )
+            analysis = f"{zone_note} Compare brake release and exit speed before changing the setup."
         else:
             analysis = (
                 f"{leader} holds a {abs(end_delta):.3f}s telemetry advantage across {len(ov.samples)} "
@@ -162,8 +214,7 @@ class AiRaceEngineerService:
                 f"Full-throttle duty: {a_acr} {full_th_a}% vs {b_acr} {full_th_b}%."
             )
 
-        apex_m = decisive.distance_m if decisive else 600
-        radio = f"PIT-WALL // {a_acr} vs {b_acr} L{ov.lap_number}: PUSH APEX @ {apex_m}M"
+        radio = f"PIT-WALL // {a_acr} vs {b_acr} L{ov.lap_number}: GAP {abs(end_delta):.3f}s"
         headline = f"{a_acr} vs {b_acr} Telemetry Trace Synthesis ({ov.source})"
         metrics = [
             f"Vmax {a_acr}: {top_a} km/h vs {b_acr}: {top_b} km/h",
@@ -172,9 +223,9 @@ class AiRaceEngineerService:
             f"Brake Zones Analyzed: {len(ov.braking_zones)}",
         ]
         cue = (
-            f"Target brake release +12m deeper into Zone {decisive.zone_index} ({decisive.distance_m}m)"
+            f"Review the recorded entry to Zone {decisive.zone_index} ({decisive.distance_m}m)"
             if decisive
-            else "Hold clean apex rotation and deploy overtake battery on main straight"
+            else "Review the recorded speed and throttle traces"
         )
         return radio, headline, analysis, metrics, cue
 
@@ -189,9 +240,9 @@ class AiRaceEngineerService:
         sim_req = StrategySimulationRequest(
             session_key=sess.session_key,
             driver_number=req.driver_a,
-            total_laps=sess.total_laps,
-            base_lap_sec=76.4 if sess.session_key == 9523 else (91.0 if sess.session_key == 9558 else 95.2),
-            pit_loss_sec=22.8,
+            total_laps=req.total_laps or sess.total_laps,
+            base_lap_sec=req.base_lap_sec or {9523: 76.4, 9558: 91.0}.get(sess.session_key, 95.2),
+            pit_loss_sec=req.pit_loss_sec or 22.8,
             fuel_burn_gain_per_lap=0.055,
             stints=stints,
         )
@@ -206,17 +257,17 @@ class AiRaceEngineerService:
             else f"{sim.undercut_delta_sec:.2f}s loss"
         )
         analysis = (
-            f"Evaluated `{comp_seq}` over {sess.total_laps} laps at {sess.circuit_short_name}: "
+            f"Evaluated `{comp_seq}` over {sim_req.total_laps} laps at {sess.circuit_short_name}: "
             f"projected race time {sim.total_race_time_formatted} ({sign_delta} vs baseline 1-stop). "
-            f"Optimal box window opens across {sim.recommended_pit_window} before thermal cliff triggers."
+            f"Estimated pit window from this plan: {sim.recommended_pit_window}."
         )
         metrics = [
             f"Projected Time: {sim.total_race_time_formatted}",
             f"Undercut Delta: {sign_delta}",
-            f"Optimal Window: {sim.recommended_pit_window}",
+            f"Planned Window: {sim.recommended_pit_window}",
             f"Stops Planned: {sim.pit_stops}",
         ]
-        cue = f"Prepare pit crew for {sim.recommended_pit_window}; target clean air ahead of P4-P7 midfield traffic."
+        cue = f"Check {sim.recommended_pit_window} against actual traffic before committing."
         return radio, headline, analysis, metrics, cue
 
     def _analyze_stewards(self, req: RaceEngineerRequest) -> tuple[str, str, str, list[str], str]:

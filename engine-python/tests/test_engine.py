@@ -172,3 +172,22 @@ def test_ssrf_openf1_pinning_blocks_internal_hosts() -> None:
         validate_openf1_url("https://evil.example.com/v1/sessions")
     with pytest.raises(ValueError):
         validate_openf1_url("https://api.openf1.org/admin")
+
+
+def test_engineer_resolves_alonso_outside_the_selected_pair() -> None:
+    result = client.post("/ai/race-engineer", json={
+        "session_key": 9472, "mode": "telemetry", "lap_number": 5,
+        "driver_a": 1, "driver_b": 16, "question": "¿Cómo va Alonso?",
+    })
+    assert result.status_code == 200
+    evidence = result.json()["key_metrics"][0]
+    assert "ALO" in evidence and "L5" in evidence and "S1/S2/S3" in evidence
+
+
+def test_missing_channels_never_relabel_another_driver(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_store().settings, "data_mode", "offline")
+    monkeypatch.setattr(get_store(), "_redis", None)
+    body = client.get("/sessions/9472/telemetry", params={"driver_a": 14, "driver_b": 1, "lap": 5}).json()
+    assert body["driver_a"]["name_acronym"] == "ALO" and body["lap_time_a"]
+    assert body["source"] == "timing_only"
+    assert body["samples"] == [] and body["braking_zones"] == []
