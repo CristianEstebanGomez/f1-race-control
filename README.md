@@ -40,19 +40,23 @@ The default map uses Canvas. The optional Three.js module loads on demand. It ba
 ## Architecture
 
 ```mermaid
-flowchart LR
-    UI["Angular 21 Pit-Wall UI\nDaylight Swiss Sheet · Canvas Track · ECharts"]
-    GW["Spring Boot 4.1 Gateway (Java 21)\nREST · GraphQL @BatchMapping · SSE Stream · JWT · RateLimit"]
-    PY["FastAPI Engine (Python 3.12)\nPolars · NumPy Distance Interpolation · OpenF1 Parquet · Strategy Solver"]
-    PG[("PostgreSQL 16\nSaved Strategies · Steward Notes · Sync Audit")]
-    RD[("Redis 7\nRate Limiting · Telemetry Cache")]
-
-    UI <-->|"REST / GraphQL / SSE"| GW
-    GW <-->|"HTTP + Resilience4j"| PY
-    GW <-->|"JDBC + Flyway"| PG
-    GW <--> RD
-    PY <--> RD
+flowchart TD
+    OF["OpenF1"] --> ING["Ingestion · NumPy interpolation"]
+    ING --> P[("Historical Parquet files")]
+    P --> PY["FastAPI · Timing and telemetry"]
+    OF -.->|Optional live lookup| PY
+    PY <--> R[("Redis · Telemetry cache")]
+    PY -->|Session data| API["Spring Boot"]
+    API -->|SSE lap updates| UI["Angular · Replay"]
+    UI --> C["Canvas 2D"]
+    UI -->|On demand| T["Three.js · WebGL 2"]
+    UI -->|Driver, lap and question| API
+    API -->|HTTP| ENG["FastAPI · Race Engineer"]
+    ENG -->|Recorded context| AI["AI provider"]
+    API --> DB[("PostgreSQL · Strategies and notes")]
 ```
+
+**What the replay reconstructs.** The [ingestion script](engine-python/scripts/ingest_openf1.py) aligns telemetry by distance. The [session controller](backend-java/src/main/java/io/f1racecontrol/web/SessionController.java) streams lap updates. The [3D viewer](frontend/src/app/shared/circuit-scene.ts) draws estimated positions and loads only when requested.
 
 See [Functional Spec](docs/SPEC.md), [Architecture & ADRs](docs/architecture.md), [Design System](DESIGN.md), [Security Policy](SECURITY.md), and [Alternative hosting guide](docs/deploy-free.md).
 
